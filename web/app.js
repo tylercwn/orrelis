@@ -78,7 +78,7 @@ const App = (() => {
     for (const x of tabs.values()) x.el.hidden = x.id !== active;
     if (t) requestAnimationFrame(() => { if (S.view !== 'term' || !tabs.has(t.id)) return; if (term) t.fit.fit(); }); /* never grab the cursor: only opening or clicking a chat focuses its box */
   }
-  const focusBox = t => { if (!t || t.kind !== 'chat' || document.querySelector('dialog[open]')) return; t.box.focus(); };
+  const focusBox = t => { if (!t || t.kind !== 'chat' || t.mirror || t.box.readOnly || document.querySelector('dialog[open]')) return; t.box.focus(); };
   function show(id) { active = id; if (S.view === 'term') draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
   function tab(info, kind) {
     const id = 't' + (++made) + '-' + Date.now().toString(36);
@@ -102,11 +102,15 @@ const App = (() => {
   }
   /* the chat screen: history is read straight from disk; Claude is only started when you send something */
   function talk(info) {
-    const t = tab({ pending: [], proc: false, busy: false, saved: !info.fresh, limit: 300, total: 0, ...defaults(info.profile), ...info, mode: info.mode || startMode(info.profile, info.model) }, 'chat');
+    /* a saved chat that another window is running opens here as a mirror: a read-only copy that catches up */
+    const c = info.sid && !info.fresh && !info.fork ? chatFor(info.sid) : null;
+    const mirror = info.mirror ?? !!(c?.live && !ran.has(info.sid));
+    const t = tab({ pending: [], proc: false, busy: false, saved: !info.fresh, limit: 300, total: 0, ...defaults(info.profile), ...info, mirror, mode: info.mode || startMode(info.profile, info.model) }, 'chat');
     ChatView.mount(t); draw(); usage(t);
-    const kept = store.get('drafts', {})[t.sid];
+    const kept = mirror ? '' : store.get('drafts', {})[t.sid];
     if (info.draft || kept) { t.box.value = info.draft || kept; t.box.dispatchEvent(new Event('input')); }
-    if (t.fresh) ChatView.note(t, info.draft ? 'Check the message below, then press Send.' : 'New chat. Type your first message below.'); else { ChatView.note(t, 'Loading the chat…'); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); }
+    if (t.fresh) ChatView.note(t, info.draft ? 'Check the message below, then press Send.' : 'New chat. Type your first message below.');
+    else { ChatView.note(t, 'Loading the chat…'); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); }
     requestAnimationFrame(() => focusBox(t));
     return t.id;
   }
@@ -119,6 +123,7 @@ const App = (() => {
   const ran = new Set();
   function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); marks(); }
   function submit(t, text, accepted) {
+    if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     const c = chatFor(t.sid);
     if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted)]]);
@@ -132,6 +137,19 @@ const App = (() => {
     marks();
   }
   const interrupt = t => host({ op: 'interrupt', tab: t.id });
+
+  /* a mirror is frozen while its window is in the background; back in front, it catches up from the chat's saved history */
+  function mirrorTick() {
+    if (!document.hasFocus()) return;
+    for (const t of tabs.values()) {
+      if (!t.mirror || t.id !== active || t.busy || !t.newest.on()) continue;
+      if (Date.now() < (t.next || 0)) continue;
+      t.next = Date.now() + 3000;
+      host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit });
+    }
+  }
+  setInterval(mirrorTick, 1500);
+  addEventListener('focus', () => { for (const t of tabs.values()) if (t.mirror) t.next = 0; mirrorTick(); });
   function setSetup(t, profile) {
     halt(t); Object.assign(t, { profile, models: null, ...defaults(profile) }); if (['', 'auto'].includes(t.mode)) t.mode = startMode(profile);
     const moved = t.saved && storeOf(setupOf(profile)) !== (t.only || '');
@@ -153,6 +171,7 @@ const App = (() => {
   }
   /* swap between the chat screen and Claude Code's own terminal screen, same chat */
   function swap(t) {
+    if (t.mirror) return toast('This chat is running in another window. Switch to the terminal view from there.');
     if (!t.sid || (t.kind === 'chat' && !t.saved)) return toast('Send a first message, then you can switch.');
     const info = { title: t.title, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, only: t.only };
     remove(t);
@@ -173,10 +192,20 @@ const App = (() => {
     if (where === 'app') { if (mine) return show(mine.id); return talk({ title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile, only: c.only, n: c.n }); }
     toITerm({ sid: c.sid, cwd: c.cwd, title: c.t, profile }, mine, o.sure);
   }
+  /* the chat stopped running in the other window, so this copy can take over */
+  function wake(t) {
+    t.mirror = false;
+    if (!t.box) return;
+    t.box.readOnly = false;
+    t.box.placeholder = 'Message Claude.  / for commands, ! to run something yourself';
+    t.el.querySelector('.send').disabled = false;
+    t.el.querySelectorAll('[data-perm],[data-menu]').forEach(b => b.disabled = false);
+    ChatView.note(t, 'The chat is no longer running elsewhere, so you can carry on here.');
+  }
   /* close the other place this chat is open, carrying anything typed there to the top of this box */
   function closeOther(t, text, accepted) {
     const other = [...tabs.values()].find(x => x !== t && x.sid === t.sid);
-    if (!other) return toast('That chat is open in iTerm, so it can’t be closed from here. Close its window, then send.');
+    if (!other) return toast('This chat is running in iTerm or another window. Stop it there, then send here.');
     const typed = (other.box?.value || '').trim();
     if (typed) t.box.value = typed + (t.box.value ? '\n' + t.box.value : '');
     shut(other.id, true); t.sure = true; submit(t, text, accepted);
@@ -190,6 +219,7 @@ const App = (() => {
     });
   }
   function toITerm(t, mine, sure) {
+    if (t.mirror) return toast('This chat is running in another window. Open it in iTerm from there.');
     const c = chatFor(t.sid);
     if (!sure && c?.live && !ran.has(t.sid) && !(mine?.proc || mine?.kind === 'term')) return ask('This chat is already open in another window', 'Two windows writing to one chat can tangle its history. Opening it here closes this app’s copy.',
       [['Open it anyway', () => toITerm(t, mine, true)]]);
@@ -339,7 +369,7 @@ const App = (() => {
     }
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
-    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c) continue; t.title = c.t; if (t.kind === 'chat') { t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
+    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && S.view === 'term') usage(t);
     if (added) rebuild(); else if (changed) sum(ROOT);

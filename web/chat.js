@@ -115,7 +115,9 @@ const ChatView = (() => {
   }
   function load(t, data) {
     const back = t.newest.on() ? null : t.log.scrollHeight - t.log.scrollTop; /* reading back: stay on the same messages */
-    t.log.innerHTML = ''; t.uses.clear();
+    t.log.innerHTML = '';
+    /* a mirror says so above the transcript, since the note below is replaced with every catch-up */
+    if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear();
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
     for (const r of data.items) take(t, r);
     if (!data.items.length) note(t, 'No messages yet.');
@@ -177,6 +179,8 @@ const ChatView = (() => {
   /* ----- what arrives while Claude is working ----- */
   function live(t, m) {
     if (m.parent_tool_use_id) return; /* helpers Claude starts report back through their result */
+    /* the model Claude Code actually started with, for the button in the corner */
+    if (m.type === 'system' && m.subtype === 'init' && m.model) { t.seen = m.model; paint(t); return; }
     if (m.type === 'stream_event') {
       const ev = m.event || {};
       if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') { t.stream = put(t, 'claude', 'Claude', ''); t.raw = ''; }
@@ -213,13 +217,26 @@ const ChatView = (() => {
     return [['This setup', slots], ...ROUTER.providers.map(p => [`Any model on ${p.name}`, p.models.map(m => [`${p.name}/${m}`, nameOf(m), ''])])];
   }
   const modelName = (t, value) => { const hit = choices(t).flatMap(g => g[1]).find(m => m[0] === value); return hit ? (hit[1].endsWith('slot') ? hit[2] : hit[1]) : nameOf(value); };
+  /* the button's short form: the model's first word, then its number ("Deep.. 4.1") */
+  const shortModel = text => {
+    const words = String(text || '').replace(/^Claude\s+/i, '').trim().split(/\s+/).filter(Boolean);
+    const head = (words[0] || '').replace(/[-\d].*$/, '') || words[0] || '';
+    return [head.length > 6 ? head.slice(0, 5) + '..' : head, ...words.flatMap(w => w.match(/\d+(?:[.-]\d+)*/g) || [])].join(' ').trim() || words.join(' ');
+  };
   const effortName = value => (EFFORTS.find(e => e[0] === (value || '')) || EFFORTS[0])[1];
   function paint(t) {
     const q = s => t.el.querySelector(s); if (t.side || !q('.cbar')) return;
     const claude = setupOf(t.profile)?.family === 'claude';
     t.el.querySelectorAll('[data-perm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.perm === (t.mode || '')));
     const pinned = isPinned('c' + t.sid), pin = q('[data-tool=pinside]'); pin.setAttribute('aria-pressed', pinned); pin.title = pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar';
-    q('[data-menu=model]').textContent = `${setupOf(t.profile)?.name?.replace(/ \(.*\)/, '') || 'Model'} · ${t.model ? modelName(t, t.model) : 'Usual'} ▾`;
+    /* name, a colon, then the start of the model actually in use (the setup's own model when nothing is picked) */
+    const label = setupOf(t.profile)?.name?.replace(/ \(.*\)/, '') || 'Model';
+    const model = t.model ? modelName(t, t.model)
+      : routerSetup(setupOf(t.profile))?.models.default ? nameOf(routerSetup(setupOf(t.profile)).models.default)
+      : t.seen ? nice(t.seen) : t.sid && C['c' + t.sid]?.m ? nice(C['c' + t.sid].m) : '';
+    const chip = q('[data-menu=model]');
+    chip.textContent = (model ? `${label} : ${shortModel(model)}` : label) + ' ▾';
+    chip.title = model ? `${label} · ${model}` : label;
     q('[data-menu=effort]').textContent = `Effort: ${effortName(t.effort)}${t.ultracode && claude ? ' + Ultracode' : ''} ▾`;
     q('.cost').textContent = App.costText(t);
     q('.usage').innerHTML = App.usageHtml(t);
@@ -289,6 +306,12 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
 <div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
     t.log = t.el.querySelector('.clog'); t.box = t.el.querySelector('textarea'); t.newest = stick(t.log);
+    /* a mirror is a chat running in another window: it shows the transcript and catches up, but you type there */
+    if (t.mirror) {
+      t.box.readOnly = true; t.box.placeholder = 'This chat is running in another window. Type there; this copy catches up when you come back.';
+      t.el.querySelector('.send').disabled = true;
+      t.el.querySelectorAll('[data-perm],[data-menu]').forEach(b => b.disabled = true);
+    }
     /* clicking the chat puts the cursor in the box, unless you were selecting or copying something */
     t.log.addEventListener('click', e => { if (e.target.closest('a,button,pre,.give')) return; if (getSelection().isCollapsed) t.box.focus(); });
     t.el.querySelector('.ctitle').textContent = t.title; t.el.querySelector('.cfolder').textContent = t.folder;
