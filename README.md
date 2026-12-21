@@ -95,7 +95,9 @@ nohup /usr/bin/python3 "$HOME/Library/Application Support/Chatmander/remote/remo
 The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
 
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
-- What the phone can do: see the chat list and any chat's messages, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Starting a new chat is limited to folders you already use.
+- What the phone can do: tap the **Chatmander logo** for the sidebar (every chat, searchable), read any chat, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Above the text box are three buttons, **setup**, **model** and **effort**, that change what that chat uses from its next message. Starting a new chat is limited to folders you already use.
+- Controls and replies work in chats that are open in the Mac app. Others show a note saying so. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
+- The server restarts itself when `remote.py` changes, so updating the files is enough.
 - What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
 - The server writes requests to no log; the token is never printed.

@@ -224,16 +224,20 @@ const ChatView = (() => {
     return [head.length > 6 ? head.slice(0, 5) + '..' : head, ...words.flatMap(w => w.match(/\d+(?:[.-]\d+)*/g) || [])].join(' ').trim() || words.join(' ');
   };
   const effortName = value => (EFFORTS.find(e => e[0] === (value || '')) || EFFORTS[0])[1];
+  /* the setup's short name and the model really in use for a chat (the setup's own model when nothing is picked) */
+  const chipOf = t => {
+    const label = (setupOf(t.profile)?.name || '').replace(/ \(.*\)/, '').replace(/\s+(subscription|plan|your usual|usual)$/i, '').trim() || 'Model';
+    const model = t.model ? modelName(t, t.model)
+      : routerSetup(setupOf(t.profile))?.models.default ? nameOf(routerSetup(setupOf(t.profile)).models.default)
+      : t.seen ? nice(t.seen) : t.sid && C['c' + t.sid]?.m ? nice(C['c' + t.sid].m) : '';
+    return { label, model, short: model ? shortModel(model) : '' };
+  };
   function paint(t) {
     const q = s => t.el.querySelector(s); if (t.side || !q('.cbar')) return;
     const claude = setupOf(t.profile)?.family === 'claude';
     t.el.querySelectorAll('[data-perm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.perm === (t.mode || '')));
     const pinned = isPinned('c' + t.sid), pin = q('[data-tool=pinside]'); pin.setAttribute('aria-pressed', pinned); pin.title = pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar';
-    /* name, a colon, then the start of the model actually in use (the setup's own model when nothing is picked) */
-    const label = (setupOf(t.profile)?.name || '').replace(/ \(.*\)/, '').replace(/\s+(subscription|plan|your usual|usual)$/i, '').trim() || 'Model';
-    const model = t.model ? modelName(t, t.model)
-      : routerSetup(setupOf(t.profile))?.models.default ? nameOf(routerSetup(setupOf(t.profile)).models.default)
-      : t.seen ? nice(t.seen) : t.sid && C['c' + t.sid]?.m ? nice(C['c' + t.sid].m) : '';
+    const { label, model } = chipOf(t);
     const chip = q('[data-menu=model]');
     chip.textContent = (model ? `${label} : ${shortModel(model)}` : label) + ' ▾';
     chip.title = model ? `${label} · ${model}` : label;
@@ -389,5 +393,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   const settle = t => { const w = t.log.querySelector('.working'); if (w && w !== t.log.lastElementChild) t.log.append(w); };
   const repaintSetups = t => { const s = t.el.querySelector('[data-set=profile]'); if (s) s.innerHTML = setupOptions(t); };
 
-  return { mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { live(t, m); settle(t); }, MODES, EFFORTS };
+  return { mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { live(t, m); settle(t); }, MODES, EFFORTS };
 })();

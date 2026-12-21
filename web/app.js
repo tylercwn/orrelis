@@ -152,6 +152,30 @@ const App = (() => {
   setInterval(mirrorTick, 1500);
   addEventListener('focus', () => { for (const t of tabs.values()) if (t.mirror) t.next = 0; mirrorTick(); });
 
+  /* what the phone page needs to draw its setup, model and effort buttons; sent only when it changes */
+  let remoteSent = '';
+  function publishRemote() {
+    try {
+      const setups = PROFILES.map(p => {
+        const slots = ChatView.choices({ profile: p.id })[0]?.[1] || [];
+        return { id: p.id, name: p.name, family: p.family, router: !!routerSetup(p), slots: slots.map(([value, name, detail]) => [value, detail && name.endsWith('slot') ? `${name}: ${detail}` : name]) };
+      });
+      const providers = ROUTER.providers.map(p => ({ name: p.name, models: p.models.map(m => [`${p.name}/${m}`, nice(m.split('/').pop())]) }));
+      const chats = {};
+      for (const t of tabs.values()) {
+        if (t.kind !== 'chat' || t.side || !t.sid) continue;
+        const c = ChatView.chipOf(t);
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror };
+      }
+      const data = { setups, providers, efforts: ChatView.EFFORTS, chats };
+      const text = JSON.stringify(data);
+      if (text === remoteSent) return;
+      remoteSent = text;
+      host({ op: 'remote', data });
+    } catch (e) { /* the phone page just shows what it had */ }
+  }
+  setInterval(publishRemote, 3000);
+
   /* a chat that has gone quiet while working may be waiting for a permission request on the Mac */
   let stalledSent = '';
   setInterval(() => {
@@ -175,14 +199,14 @@ const App = (() => {
     halt(t); Object.assign(t, { profile, models: null, ...defaults(profile) }); if (['', 'auto'].includes(t.mode)) t.mode = startMode(profile);
     const moved = t.saved && storeOf(setupOf(profile)) !== (t.only || '');
     ChatView.note(t, `Your next message uses ${profileName(profile)}.${moved ? ' It keeps its own history, so this chat carries on there as a copy. The original stays as it is.' : ''}`);
-    ChatView.paint(t); usage(t);
+    ChatView.paint(t); usage(t); publishRemote();
   }
   function setMode(t, mode) { t.mode = mode; if (!t.proc) return; if (mode) host({ op: 'tune', tab: t.id, mode }); else { halt(t); ChatView.note(t, 'Your next message uses your usual permissions.'); } }
   /* model, effort and ultracode change straight away in a running chat; going back to "usual" needs a restart */
   function tune(t, patch) {
     Object.assign(t, patch);
     if (t.proc) { if (patch.model === '' || patch.effort === '') { halt(t); ChatView.note(t, 'Your next message uses your usual setting.'); } else host({ op: 'tune', tab: t.id, ...patch }); }
-    usage(t); ChatView.paint(t);
+    usage(t); ChatView.paint(t); publishRemote();
   }
   function remove(t) { if (t.kind === 'term') { host({ op: 'close', tab: t.id }); t.term.dispose(); } else halt(t); t.el.remove(); tabs.delete(t.id); if (active === t.id) active = [...tabs.keys()].pop() || null; }
   function shut(id, sure) {
@@ -450,9 +474,33 @@ const App = (() => {
     /* called by the Mac side for messages that came from the phone */
     remoteSayBySid(sid, text) {
       const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
-      if (!t || t.busy || t.mirror) return false;
+      if (!t) return 'closed';
+      if (t.mirror) return 'mirror';
+      if (t.busy) return 'busy';
       submit(t, text, () => {});
-      return true;
+      return 'ok';
+    },
+    /* the phone's setup, model and effort buttons: only values this chat's own pop-up offers are accepted */
+    remoteTune(sid, patch) {
+      const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
+      if (!t) return 'closed';
+      if (t.mirror) return 'mirror';
+      if (patch.profile !== undefined && patch.profile !== t.profile) {
+        if (!PROFILES.some(p => p.id === patch.profile)) return 'bad';
+        if (t.busy) return 'busy'; /* switching setups stops the running chat */
+        setSetup(t, patch.profile);
+      }
+      if (patch.model !== undefined) {
+        const ok = patch.model === '' || ChatView.choices(t).flatMap(g => g[1]).some(m => m[0] === patch.model);
+        if (!ok) return 'bad';
+        tune(t, { model: patch.model });
+      }
+      if (patch.effort !== undefined) {
+        if (!ChatView.EFFORTS.some(e => e[0] === patch.effort)) return 'bad';
+        tune(t, { effort: patch.effort });
+      }
+      publishRemote();
+      return 'ok';
     },
     remoteNew(folder, profile, text) {
       if (!ALL.some(c => c.cwd === folder)) return false;

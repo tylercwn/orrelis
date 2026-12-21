@@ -265,6 +265,13 @@ extension Controller {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeDecisions() }
     }
 
+    /// The setups, models and per-chat choices the phone page draws its buttons from.
+    func publishRemote(_ data: [String: Any]) {
+        if let json = try? JSONSerialization.data(withJSONObject: data, options: [.sortedKeys]) {
+            try? json.write(to: support.appendingPathComponent("remote-state.json"), options: .atomic)
+        }
+    }
+
     /// Chats that have gone quiet while working, so the phone can say the Mac may be waiting for a permission answer.
     func publishStalled(_ list: [[String: Any]]) {
         let body: [String: Any] = ["list": list, "at": ISO8601DateFormatter().string(from: Date())]
@@ -316,7 +323,7 @@ extension Controller {
                     try? outData.write(to: out.appendingPathComponent(id + ".json"), options: .atomic)
                 }
             }
-            guard !text.isEmpty else { answer(false, "Nothing to send."); continue }
+            guard !text.isEmpty || m["tune"] as? Bool == true else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
                 guard let folder = m["folder"] as? String, folder.hasPrefix("/") else { answer(false, "No folder was given."); continue }
                 web.callAsyncJavaScript("return App.remoteNew(folder, profile, text)",
@@ -328,9 +335,21 @@ extension Controller {
                 continue
             }
             guard let sid = m["sid"] as? String else { answer(false, "No chat was given."); continue }
+            let why = ["closed": "That chat is not open on the Mac. Open it there first.",
+                       "mirror": "That chat is running in another window. Use that window.",
+                       "busy": "Claude is still working in that chat. Try again when it stops.",
+                       "bad": "The Mac does not offer that choice for this chat."]
+            if m["tune"] as? Bool == true {
+                let patch = ["profile", "model", "effort"].reduce(into: [String: Any]()) { if let v = m[$1] as? String { $0[$1] = v } }
+                web.callAsyncJavaScript("return App.remoteTune(sid, patch)", arguments: ["sid": sid, "patch": patch], in: nil, in: .page) { result in
+                    let code = (try? result.get()) as? String ?? "closed"
+                    answer(code == "ok", code == "ok" ? "Changed." : why[code] ?? "That did not work.")
+                }
+                continue
+            }
             web.callAsyncJavaScript("return App.remoteSayBySid(sid, text)", arguments: ["sid": sid, "text": text], in: nil, in: .page) { result in
-                let sent = (try? result.get()) as? Bool == true
-                answer(sent, sent ? "Sent." : "That chat is not open on the Mac. Open it there first.")
+                let code = (try? result.get()) as? String ?? "closed"
+                answer(code == "ok", code == "ok" ? "Sent." : why[code] ?? "That did not work.")
             }
         }
     }

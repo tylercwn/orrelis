@@ -6,7 +6,7 @@ address, and every request must carry the long random token from remote.json.
 Reading uses backend/scan.py; sending writes a small file to the app's inbox
 folder, and the Mac app runs the message in a chat that is already open.
 """
-import hmac, json, os, re, secrets, subprocess, sys, time, uuid
+import hmac, json, os, re, secrets, subprocess, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -143,6 +143,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, read("stalled.json", {"list": []}))
         if path == "/api/setups":
             return self.send(200, {"setups": setups()})
+        if path == "/api/state":
+            return self.send(200, read("remote-state.json", {"setups": [], "providers": [], "efforts": [], "chats": {}}))
         if path == "/api/result":
             name = re.sub(r"[^0-9a-f]", "", params.get("id", ""))
             file = SUPPORT / "outbox" / (name + ".json")
@@ -171,6 +173,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "empty"})
             return self.send(200, {"id": put("inbox", {"id": uuid.uuid4().hex, "new": True, "folder": folder,
                                                        "profile": profile, "text": text, "at": time.time()})})
+        if self.path == "/api/tune":
+            sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
+            patch = {k: str(body[k])[:200] for k in ("profile", "model", "effort") if k in body}
+            if not sid or not patch:
+                return self.send(400, {"error": "empty"})
+            return self.send(200, {"id": put("inbox", {"id": uuid.uuid4().hex, "tune": True, "sid": sid, **patch, "at": time.time()})})
         if self.path == "/api/answer":
             v = body.get("v")
             if v not in ("allow", "deny") or not body.get("tab") or not body.get("request"):
@@ -180,14 +188,34 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
-CONFIG_DATA = config()
-if not CONFIG_DATA.get("bind"):
-    CONFIG_DATA["bind"] = tailscale_ip()
-    CONFIG.write_text(json.dumps(CONFIG_DATA, indent=2))
-    CONFIG.chmod(0o600)
-if not CONFIG_DATA["bind"]:
-    sys.exit("Tailscale is not on. Start it, then run this again.")
-bind, port = str(CONFIG_DATA.get("bind") or ""), int(CONFIG_DATA.get("port") or 8765)
-server = ThreadingHTTPServer((bind, port), Handler)
-print(f"Chatmander Remote on port {port}", flush=True)
-server.serve_forever()
+def watch_self():
+    """Restart when this file changes, so an update only needs saving, not restarting by hand."""
+    first = Path(__file__).stat().st_mtime
+    while True:
+        time.sleep(2)
+        try:
+            if Path(__file__).stat().st_mtime != first:
+                os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])
+        except OSError:
+            continue
+
+
+def main():
+    global CONFIG_DATA
+    CONFIG_DATA = config()
+    if not CONFIG_DATA.get("bind"):
+        CONFIG_DATA["bind"] = tailscale_ip()
+        CONFIG.write_text(json.dumps(CONFIG_DATA, indent=2))
+        CONFIG.chmod(0o600)
+    if not CONFIG_DATA["bind"]:
+        sys.exit("Tailscale is not on. Start it, then run this again.")
+    bind, port = str(CONFIG_DATA["bind"]), int(CONFIG_DATA.get("port") or 8765)
+    server = ThreadingHTTPServer((bind, port), Handler)
+    threading.Thread(target=watch_self, daemon=True).start()
+    print(f"Chatmander Remote on port {port}", flush=True)
+    server.serve_forever()
+
+
+CONFIG_DATA = {}
+if __name__ == "__main__":
+    main()

@@ -735,6 +735,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "save": save(m)
         case "pending": publishApprovals(m)
         case "stalled": publishStalled(m["list"] as? [[String: Any]] ?? [])
+        case "remote": if let data = m["data"] as? [String: Any] { publishRemote(data) }
         case "newwindow": newWindow()
         case "copy":            #if SELFTEST
             call("window.COPIED=\(js(m["text"] as? String ?? ""))")
