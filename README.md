@@ -1,0 +1,84 @@
+<p align="center"><img src="docs/icon.png" width="160" alt="Chatmander icon"></p>
+
+<h1 align="center">Chatmander</h1>
+
+<p align="center">Every Claude Code chat on your Mac, in one window.</p>
+
+Chatmander is a native macOS app for people who run lots of [Claude Code](https://docs.claude.com/en/docs/claude-code) chats across lots of folders. It finds every chat you have ever had, lays them out as a map, a tree or a grid, and lets you reopen, continue and approve them without hunting through terminal windows.
+
+It runs entirely on your Mac. It reads the chat files Claude Code already keeps and starts Claude Code for you; it has no server and no account.
+
+> Chatmander is an independent community project. It is not made by, affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
+
+## What it does
+
+- **Finds every chat** in `~/.claude/projects`, plus chats kept separately by Claude Code Router setups, with titles, folders, models and when you last used them.
+- **Three views:** a graph of your folders with chats stacked above them, a keyboard-friendly tree, and a grid desktop you arrange yourself.
+- **Chats inside the app:** a proper chat screen with streamed replies, tool calls, file edits shown as diffs, and approval buttons. Or switch to Claude Code's own terminal screen, or open the chat in iTerm.
+- **Approvals without the hunt:** anything waiting for you shows in the sidebar; press Enter to approve the request in the chat you are in. A denied request keeps "Try again" and "Run it here".
+- **Model setups:** use your Claude plan, or any setup from [Claude Code Router](https://github.com/musistudio/claude-code-router), with model, effort and permission mode per chat. Prices come from OpenRouter's public list.
+- **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
+- **Drafts are kept:** unsent text stays in its box when you quit, and the app reopens where you left it.
+- **Several windows** (the button at the top of the sidebar, or the Dock menu), forks, side questions with `/btw`, a websites panel and more.
+
+## Requirements
+
+- macOS 13 or later on Apple silicon
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in
+- Xcode Command Line Tools, to build (`xcode-select --install`)
+- Optional: Claude Code Router, iTerm2, Tailscale
+
+## Build and run
+
+```sh
+git clone https://github.com/<you>/chatmander.git
+cd chatmander
+./build.sh
+open dist/Chatmander.app
+```
+
+To install it, drag `dist/Chatmander.app` into Applications. The build is signed for your own Mac only; if you share the app itself, other Macs will warn that it is from an unidentified developer.
+
+## Privacy
+
+Your chats never leave your Mac. Chatmander only reads Claude Code's files and runs Claude Code, exactly as you would in a terminal. It contacts these addresses, none of which receive anything about you or your chats:
+
+| Address | Why | How often |
+| --- | --- | --- |
+| `openrouter.ai/api/v1/models` | OpenRouter's public price list | once a day |
+| `captive.apple.com` | whether you are online | every 10 seconds while the window is visible |
+| `speed.cloudflare.com` | the speed shown in the sidebar (up to 4 MB, less on a hotspot) | every 5 minutes while the window is visible |
+| `openrouter.ai/api/v1/credits` and `/key` | your OpenRouter credit and key limit, using your router's key | only if you switch it on in Settings |
+
+Its own settings live in `~/Library/Application Support/Chatmander`.
+
+## Grouping your projects
+
+Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Application Support/Chatmander/projects.json`, or add rules to `DEFAULT_RULES` in `backend/scan.py`:
+
+```python
+["my-website", "My website", "Client projects"],  # text in the folder path, project name, group
+```
+
+## For other apps: approvals
+
+While a chat is waiting for you, Chatmander writes `approvals.json` to its settings folder, listing each request (`tab`, `request`, `title`, `text`). Another app can answer by writing a small file to the `decisions` folder there:
+
+```json
+{"id": "any-unique-id", "tab": "…", "request": "…", "v": "allow"}
+```
+
+`v` is `allow` or `deny`. Chatmander applies it within a second and deletes the file.
+
+## How it is built
+
+- `Sources/`: the Mac app in Swift (window, terminals, iTerm, saved files). No dependencies.
+- `web/`: the interface, plain HTML, CSS and JavaScript in a WebView that cannot reach the internet. Includes [xterm.js](https://xtermjs.org) (MIT, see `web/vendor/LICENSE-xterm.txt`).
+- `backend/`: Python scripts that read chats and usage, using only the standard library.
+- `tools/icon.swift`: draws the icon.
+
+Checks: `python3 tests/test_scan.py` and `python3 tests/test_info.py`.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

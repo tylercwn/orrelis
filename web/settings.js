@@ -1,0 +1,95 @@
+/* ---------- Settings, and adding setups ---------- */
+const Settings = (() => {
+  const dlg = $('#dlgLook');
+  const options = (list, chosenValue) => list.map(([v, n]) => `<option value="${esc(v)}" ${v === chosenValue ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const tick = (key, label, help, on) => `<label class="tick"><input type="checkbox" data-pref="${key}" ${on ? 'checked' : ''}><span><b>${label}</b><span class="soft small">${help}</span></span></label>`;
+  let editing = '';
+
+  function show(panel) {
+    dlg.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== panel);
+    dlg.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === panel));
+  }
+  function sub(which) {
+    dlg.querySelectorAll('[data-subpanel]').forEach(s => s.hidden = s.dataset.subpanel !== which);
+    dlg.querySelectorAll('[data-sub-go]').forEach(b => b.setAttribute('aria-pressed', b.dataset.subGo === which));
+  }
+  /* model and behaviour for the setup picked in the box above them */
+  function paintModel() {
+    if (!PROFILES.some(p => p.id === editing)) editing = chosen('');
+    const d = store.get('defaults', {})[editing] || {}, claude = setupOf(editing)?.family === 'claude';
+    const groups = ChatView.choices({ profile: editing });
+    $('#mSetup').innerHTML = profileOptions(editing);
+    $('#mModel').innerHTML = `<option value="">Usual (your own setting)</option>` + groups.map(([head, list]) => { const rows = options(list.map(([v, n, detail]) => [v, detail && n.endsWith('slot') ? `${n}: ${detail}` : n]), d.model || ''); return head ? `<optgroup label="${esc(head)}">${rows}</optgroup>` : rows; }).join('');
+    $('#mEffort').innerHTML = options(ChatView.EFFORTS.map(([v, n]) => [v, v ? n : 'Usual (your own setting)']), d.effort || '');
+    $('#mUltraRow').hidden = !claude; $('#mUltra').checked = !!d.ultracode;
+    $('#mMode').innerHTML = options(ChatView.MODES.map(([v, n, help]) => [v, `${n}: ${help}`]), store.get('mode', 'auto'));
+    $('#mSend').value = prefs().send;
+    $('#mUsual').textContent = editing === chosen('') ? 'New chats start with this setup.' : '';
+    $('#mMakeUsual').hidden = editing === chosen('');
+  }
+  function paint() {
+    const p = prefs();
+    paintModel(); ChatView.paintSettings();
+    $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words;
+    $('#sBoxes').innerHTML = Object.entries(BOXES).map(([k, n]) => `<label class="tick"><input type="checkbox" data-box="${k}" ${SIDE.off.includes(k) ? '' : 'checked'}><span><b>${n}</b></span></label>`).join('');
+    $('#sSetups').innerHTML = SETUPS.map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small clip">${esc(s.command.replace(' "$@"', ''))}${storeOf(s) ? ' · keeps its own history' : ''}</span></div><button type="button" class="plain" data-hide="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button></div>`).join('');
+    $('#sUsage').innerHTML = tick('usage', 'Show usage bars', 'Plan limits for your Claude subscription, spending for router setups.', p.usage)
+      + tick('cost', 'Show what each chat has cost', 'Counted from now on. For your subscription it is what the same work would cost at API prices.', p.cost)
+      + tick('balance', 'Show OpenRouter credit left', 'Uses the OpenRouter key your router already has, sends it only to openrouter.ai, and keeps no copy.', p.balance);
+    $('#sSide').innerHTML = tick('btwSave', 'Note side questions in memory.md', 'Each /btw question and answer is added to memory.md in that chat’s folder. Nothing already in the file is changed.', p.btwSave);
+    $('#sTerm').value = p.termSize || 13;
+    $('#sData').textContent = $('#status').textContent;
+  }
+  function open(panel = 'appearance', which = 'look') { paint(); show(panel); sub(which); if (!dlg.open) dlg.showModal(); }
+
+  const setDefault = patch => { const all = store.get('defaults', {}); all[editing] = { ...all[editing], ...patch }; store.set('defaults', all); };
+  const setPref = (key, value) => { store.set('prefs', { ...prefs(), [key]: value }); App.usageAgain(); };
+  dlg.addEventListener('click', e => {
+    const b = e.target.closest('[data-go],[data-sub-go],[data-hide],[data-do]'); if (!b) return;
+    const d = b.dataset;
+    if (d.go) show(d.go);
+    else if (d.subGo) sub(d.subGo);
+    else if (d.hide) host({ op: 'hideSetup', id: d.hide, hidden: !setupOf(d.hide).hidden });
+    else if (d.do === 'usual') { store.set('profile', editing); paintModel(); drawNav(); }
+    else if (d.do === 'add') { dlg.close(); addSetup(); }
+    else if (d.do === 'order') { SIDE.order = ['spaces', 'projects', 'setups', 'recent', 'pinned']; SIDE.pinOrder = []; saveSide(); toast('Sidebar order reset.'); }
+    else if (d.do === 'reveal') host({ op: 'reveal' });
+    else if (d.do === 'edit') host({ op: 'editProfiles' });
+  });
+  dlg.addEventListener('change', e => {
+    const el = e.target, d = el.dataset;
+    if (el.id === 'mSetup') { editing = el.value; paintModel(); }
+    else if (el.id === 'mModel') setDefault({ model: el.value });
+    else if (el.id === 'mEffort') setDefault({ effort: el.value });
+    else if (el.id === 'mUltra') setDefault({ ultracode: el.checked });
+    else if (el.id === 'mMode') store.set('mode', el.value);
+    else if (el.id === 'mSend') setPref('send', el.value);
+    else if (el.id === 'sTerm') setPref('termSize', +el.value);
+    else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
+    else if (el.id === 'sWords') { SIDE.words = +el.value; saveSide(); }
+    else if (d.box) { SIDE.off = el.checked ? SIDE.off.filter(k => k !== d.box) : [...SIDE.off, d.box]; saveSide(); }
+    else if (d.pref) setPref(d.pref, el.checked);
+  });
+  $('#sRecent').innerHTML = options([3, 5, 8, 10, 15].map(n => [n, `${n} chats`]), 5);
+  $('#sWords').innerHTML = options([1, 2, 3, 4, 5, 6].map(n => [n, `Last ${n} word${n === 1 ? '' : 's'}`]), 3);
+  /* ----- adding a setup to the list at the top of a chat ----- */
+  function paintSetups() {
+    const have = name => PROFILES.some(p => routerName(p) === name);
+    const rows = ROUTER.setups.filter(s => !have(s.name)).map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small">${s.enabled ? esc(nice(s.models.default.split('/').pop())) : 'Switched off in your router. Turn it on there first.'}</span></div>${s.enabled ? `<button type="button" class="primary" data-add="${esc(s.name)}">Add</button>` : ''}</div>`).join('');
+    $('#addFound').innerHTML = rows || '<p class="soft small">Every setup in your router is already in the list.</p>';
+  }
+  function addSetup() { paintSetups(); $('#addName').value = ''; $('#dlgSetup').showModal(); }
+  $('#dlgSetup').addEventListener('click', e => {
+    const b = e.target.closest('[data-add],[data-do]'); if (!b) return;
+    if (b.dataset.add) { host({ op: 'addSetup', name: b.dataset.add, kind: 'router' }); $('#dlgSetup').close(); }
+    else if (b.dataset.do === 'command') {
+      const name = $('#addName').value.trim();
+      if (!/^[A-Za-z0-9._-]+$/.test(name)) return toast('One word only, exactly as you would type it in Terminal.');
+      host({ op: 'addSetup', name, kind: 'command' }); $('#dlgSetup').close();
+    } else if (b.dataset.do === 'helper') { $('#dlgSetup').close(); App.helper(); }
+  });
+
+  $('#addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgSetup [data-do=command]').click(); } });
+
+  return { open, paint: () => { if (dlg.open) paint(); }, addSetup };
+})();

@@ -1,0 +1,292 @@
+// The Wi-Fi bar, the Tailscale light and the things a shortcut can open.
+import Cocoa
+import CoreWLAN
+import Network
+
+/// Watches the connection and reports it to the screen: Wi-Fi off, no internet, or how fast it is, plus what Tailscale is doing.
+/// Speed is measured by downloading up to 4 MB from Cloudflare's public speed test; nothing about you or your chats is sent.
+final class Connection: NSObject, URLSessionDataDelegate {
+    var report: ([String: Any]) -> Void = { _ in }
+    var visible: () -> Bool = { true }
+    private let monitor = NWPathMonitor()
+    private var path: NWPath?
+    private var reachable: Bool?
+    private var mbps: Double?, measured: Date?
+    private var tailscale = "off"
+    private var test: URLSessionDataTask?, started = Date(), first: Date?, bytes = 0
+    private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
+    private lazy var quick: URLSession = {
+        let setup = URLSessionConfiguration.ephemeral
+        setup.timeoutIntervalForRequest = 4
+        return URLSession(configuration: setup)
+    }()
+
+    func start() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let names = path.availableInterfaces.map(\.name)
+                let changed = self.path.map { $0.status != path.status || $0.availableInterfaces.map(\.name) != names } ?? true
+                self.path = path
+                if changed { self.mbps = nil; self.measured = nil; self.check(speed: true) }
+            }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        // a tiny "is the internet there" check every 10 seconds, a speed test every 5 minutes, only while the window can be seen
+        Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self, self.visible() else { return }
+            self.check(speed: self.measured.map { -$0.timeIntervalSinceNow > 300 } ?? true)
+        }
+    }
+
+    func check(speed: Bool) {
+        lookAtTailscale()
+        guard let path else { return }
+        guard path.status == .satisfied else { reachable = false; return send() }
+        quick.dataTask(with: URL(string: "https://captive.apple.com/hotspot-detect.html")!) { [weak self] data, _, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // a hotel-style sign-in page answers too, but not with this word
+                self.reachable = data.map { String(decoding: $0, as: UTF8.self).contains("Success") } ?? false
+                if self.reachable != true { self.mbps = nil; self.measured = nil }
+                self.send()
+                if self.reachable == true && speed { self.measure() }
+            }
+        }.resume()
+    }
+
+    // ponytail: one download stream, so a very fast line reads low; add parallel streams if the top of the bar matters
+    private func measure() {
+        guard test == nil else { return }
+        // a phone hotspot or Low Data Mode gets a much smaller test
+        let size = path?.isExpensive == true || path?.isConstrained == true ? 500_000 : 4_000_000
+        let task = session.dataTask(with: URL(string: "https://speed.cloudflare.com/__down?bytes=\(size)")!)
+        test = task
+        started = Date()
+        first = nil
+        bytes = 0
+        task.resume()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in if self?.test === task { task.cancel() } }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if first == nil { first = Date() } else { bytes += data.count }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard task === test else { return }
+        test = nil
+        if (task.response as? HTTPURLResponse)?.statusCode == 200 {
+            let time = first.map { Date().timeIntervalSince($0) } ?? 0
+            // on a very fast line nearly everything arrives at once, so time the whole round trip instead
+            let rate = time > 0.05 && bytes > 0 ? Double(bytes) * 8 / time : Double(task.countOfBytesReceived) * 8 / Date().timeIntervalSince(started)
+            mbps = rate / 1e6
+            measured = Date()
+        }
+        send()
+    }
+
+    private func lookAtTailscale() {
+        let ids = ["io.tailscale.ipn.macos", "io.tailscale.ipn.macsys"]
+        if ids.allSatisfy({ NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }) { tailscale = "off"; return }
+        DispatchQueue.global(qos: .utility).async {
+            let result = run("/Applications/Tailscale.app/Contents/MacOS/Tailscale", ["status", "--json"], extra: ["TAILSCALE_BE_CLI": "1"], limit: 5)
+            // only the two facts the light needs are read; the list of your devices is ignored
+            let info = (try? JSONSerialization.jsonObject(with: result.out)) as? [String: Any]
+            let state = info?["BackendState"] as? String
+            let online = (info?["Self"] as? [String: Any])?["Online"] as? Bool == true
+            DispatchQueue.main.async {
+                self.tailscale = state == "Stopped" ? "off" : state == "Running" && online ? "on" : "stuck"
+                self.send()
+            }
+        }
+    }
+
+    private func send() {
+        guard let path else { return }
+        let wifiOn = CWWiFiClient.shared().interface()?.powerOn() ?? false
+        let online = path.status == .satisfied && reachable != false
+        var state: [String: Any] = ["net": online ? "up" : wifiOn ? "down" : "off", "tailscale": tailscale == "on" && !online ? "stuck" : tailscale]
+        if online, let mbps { state["mbps"] = (mbps * 10).rounded() / 10 }
+        if let measured { state["age"] = Int(-measured.timeIntervalSinceNow) }
+        report(state)
+    }
+}
+
+// MARK: - what a shortcut can do
+
+extension Controller {
+    func complain(_ text: String) { call("App.said(\(js(text)))") }
+
+    /// Opens one of your own shortcuts. Each kind only does its one thing.
+    func openShortcut(_ m: [String: Any]) {
+        let target = clean(m["target"] as? String ?? "", 2000), via = m["via"] as? String ?? ""
+        if let copy = m["copy"] as? String, !copy.isEmpty {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(copy, forType: .string)
+        }
+        switch m["type"] as? String {
+        case "web":
+            guard let url = URL(string: target), ["http", "https", "mailto", "obsidian", "vnc", "smb"].contains(url.scheme?.lowercased() ?? "") else { return complain("That address could not be opened.") }
+            if isWeb(url), via.range(of: #"^(Default|Profile \d{1,4})$"#, options: .regularExpression) != nil {
+                // the Chrome profile is what decides which account you are signed in to
+                if run("/usr/bin/open", ["-na", "Google Chrome", "--args", "--profile-directory=" + via, url.absoluteString]).status != 0 { complain("Chrome did not open.") }
+            } else if isWeb(url), via == "safari" { openInSafari(url) } else { NSWorkspace.shared.open(url) }
+        case "path":
+            let path = expanded(target)
+            var directory: ObjCBool = false
+            guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &directory) else { return complain("That file or folder is not there any more.") }
+            let url = URL(fileURLWithPath: path)
+            switch via {
+            case "reveal": NSWorkspace.shared.activateFileViewerSelecting([url])
+            case "iterm": terminal("cd " + quoted(directory.boolValue ? path : url.deletingLastPathComponent().path), enter: true)
+            case "code":
+                guard let code = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") else { return complain("VS Code was not found.") }
+                NSWorkspace.shared.open([url], withApplicationAt: code, configuration: NSWorkspace.OpenConfiguration())
+            default: NSWorkspace.shared.open(url)
+            }
+        case "app":
+            guard target.hasPrefix("/"), target.hasSuffix(".app"), FileManager.default.fileExists(atPath: target) else { return complain("That app is not there any more.") }
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: target), configuration: NSWorkspace.OpenConfiguration())
+        case "cmd":
+            guard !target.isEmpty else { return }
+            let folder = expanded(clean(m["folder"] as? String ?? "", 2000))
+            if !folder.isEmpty && !isFolder(folder) { return complain("The folder for that command is not there any more.") }
+            terminal((folder.isEmpty ? "" : "cd \(quoted(folder)) && ") + target, enter: m["run"] as? Bool == true)
+        case "mac":
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = run("/usr/bin/shortcuts", ["run", target], limit: 120)
+                if result.status != 0 { DispatchQueue.main.async { self.complain("That Mac Shortcut did not finish. " + clean(result.err, 160)) } }
+            }
+        default: break
+        }
+    }
+
+    /// A new iTerm window with the command in it: run straight away, or typed and left for you to press Return.
+    func terminal(_ command: String, enter: Bool) {
+        let script = ["on run argv", "tell application \"iTerm\"", "activate", "set w to (create window with default profile)",
+                      "tell current session of w to write text (item 1 of argv)" + (enter ? "" : " newline NO"), "end tell", "end run"]
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = run("/usr/bin/osascript", script.flatMap { ["-e", $0] } + [command])
+            if result.status != 0 {
+                DispatchQueue.main.async { self.complain(result.err.contains("-1743") ? "macOS blocked it. Allow this app to control iTerm in System Settings, Privacy & Security, Automation." : "iTerm did not open. " + clean(result.err, 160)) }
+            }
+        }
+    }
+
+    /// The choices for the "Add a shortcut" window: your apps, Chrome profiles and Mac Shortcuts.
+    func sendLists() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var apps: [[String: String]] = []
+            for root in ["/Applications", home + "/Applications", "/System/Applications", "/System/Applications/Utilities"] {
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [] where name.hasSuffix(".app") {
+                    apps.append(["name": String(name.dropLast(4)), "path": root + "/" + name])
+                }
+            }
+            apps.sort { $0["name"]!.localizedCaseInsensitiveCompare($1["name"]!) == .orderedAscending }
+            // only each profile's name and account address are read, so you can tell your accounts apart
+            var profiles: [[String: String]] = []
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: home + "/Library/Application Support/Google/Chrome/Local State")),
+               let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let cache = (state["profile"] as? [String: Any])?["info_cache"] as? [String: Any] {
+                for (id, value) in cache {
+                    let info = value as? [String: Any]
+                    profiles.append(["id": id, "name": info?["name"] as? String ?? id, "email": info?["user_name"] as? String ?? ""])
+                }
+                profiles.sort { $0["name"]!.localizedCaseInsensitiveCompare($1["name"]!) == .orderedAscending }
+            }
+            let mine = String(decoding: run("/usr/bin/shortcuts", ["list"], limit: 10).out, as: UTF8.self).split(separator: "\n").map(String.init).sorted()
+            DispatchQueue.main.async { self.call("Shortcuts.lists(\(js(["apps": apps, "profiles": profiles, "mac": mine])))") }
+        }
+    }
+
+    func chooseTarget(_ field: String) {
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = field == "target"
+        picker.canChooseDirectories = true
+        picker.directoryURL = URL(fileURLWithPath: home + "/Documents")
+        picker.beginSheetModal(for: window) { answer in
+            guard answer == .OK, let path = picker.url?.path else { return }
+            self.call("Shortcuts.chose(\(js(path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)),\(js(field)))")
+        }
+    }
+}
+
+// MARK: - OpenRouter's public price list
+
+/// US$ per token as OpenRouter writes it ("0.000003") to US$ per 1M tokens; nil if it is missing or odd.
+func perMillion(_ value: Any?) -> Double? {
+    guard let text = value as? String, let number = Double(text), number >= 0, number < 1 else { return nil }
+    return (number * 1e10).rounded() / 1e4
+}
+
+extension Controller {
+    /// Shows the last downloaded prices and, once a day, fetches the public list again. No key and nothing about you is sent.
+    func prices() {
+        let file = support.appendingPathComponent("prices.json")
+        if let saved = readJSON("prices.json") { call("Object.assign(window.CC_PRICES,\(js(saved)))") }
+        let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        guard written.map({ -$0.timeIntervalSinceNow > 86_400 }) ?? true else { return }
+        let request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/models")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            guard (response as? HTTPURLResponse)?.statusCode == 200, let data, data.count < 10_000_000,
+                  let list = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [[String: Any]] else { return }
+            var models: [String: Any] = [:]
+            for item in list {
+                guard let id = item["id"] as? String, id.count < 200, let price = item["pricing"] as? [String: Any] else { continue }
+                guard let input = perMillion(price["prompt"]), let output = perMillion(price["completion"]) else { continue }
+                var row: [String: Any] = ["in": input, "out": output, "ctx": item["context_length"] as? Int ?? 0]
+                if let cached = perMillion(price["input_cache_read"]) { row["cache"] = cached }
+                models[id] = row
+            }
+            guard !models.isEmpty else { return }
+            let day = DateFormatter()
+            day.locale = Locale(identifier: "en_GB")
+            day.dateFormat = "d MMM yyyy"
+            let value: [String: Any] = ["date": day.string(from: Date()), "models": models]
+            try? Data(js(value).utf8).write(to: file, options: .atomic)
+            DispatchQueue.main.async { self?.call("Object.assign(window.CC_PRICES,\(js(value)))") }
+        }.resume()
+    }
+}
+
+extension Controller {
+    /// What Atoll shows in its notch: the requests waiting for you, plus the last decisions.
+    /// Written to a file Atoll reads; Atoll's answers arrive as small files here, one per decision.
+    func publishApprovals(_ m: [String: Any]) {
+        var body = m
+        body["at"] = ISO8601DateFormatter().string(from: Date())
+        if let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
+            try? data.write(to: support.appendingPathComponent("approvals.json"), options: .atomic)
+        }
+        guard !watchingDecisions else { return }
+        watchingDecisions = true
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeDecisions() }
+    }
+
+    /// Applies answers Atoll wrote, then removes those files so each one counts once.
+    func takeDecisions() {
+        let folder = support.appendingPathComponent("decisions")
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        for file in files where file.pathExtension == "json" {
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard let data = try? Data(contentsOf: file),
+                  let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let tab = d["tab"] as? String, let request = d["request"] as? String, let v = d["v"] as? String,
+                  v == "allow" || v == "deny", let id = d["id"] as? String, !decisionsSeen.contains(id) else { continue }
+            decisionsSeen.insert(id)
+            call("App.answer(\(js(tab)),\(js(request)),\(js(v)))")
+        }
+    }
+}
+
+extension Controller {
+    /// Another full window of the app: the same chats on disk, its own layout and its own running chats.
+    func newWindow() {
+        let next = (Int(windowNumber) ?? 1) + 1
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        task.arguments = ["-n", Bundle.main.bundlePath, "--args", "--window", String(next)]
+        try? task.run()
+    }
+}

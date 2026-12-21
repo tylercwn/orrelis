@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'">
+<link rel="stylesheet" href="vendor/xterm.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatmander</title>
+<style>
+:root{
+  --void:#07070b; --coal:#0f0f15; --slate:#171720; --lift:#20202c; --line:#2a2a38;
+  --text:#eceaf5; --soft:#a5a2b8; --accent:#a584ff; --claude:#a584ff; --router:#4f9dff; --local:#45d0bd; --warn:#eab063;
+  --row:34px; --gap:16px;
+  font-family:"Avenir Next","Avenir",-apple-system,system-ui,sans-serif; font-size:14px; line-height:1.45;
+  color:var(--text); background:var(--void); color-scheme:dark;
+}
+:root[data-density=compact]{--row:27px;--gap:10px}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1,h2,h3{font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.soft{color:var(--soft)} .small{font-size:12.5px} .num{font-variant-numeric:tabular-nums}
+.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.grow{flex:1;min-width:0}
+
+.app{display:grid;grid-template-columns:248px minmax(0,1fr) auto;grid-template-rows:54px minmax(0,1fr);height:100%}
+.app.slim{grid-template-columns:0 minmax(0,1fr) auto}
+.side{grid-row:1/3;background:var(--coal);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.lights{display:flex;gap:8px;padding:20px 18px 16px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.side nav{flex:1;overflow:auto;padding:0 10px 12px}
+.side h2{font-size:12.5px;color:var(--soft);font-weight:500;padding:18px 8px 6px;letter-spacing:0}
+.item{display:flex;align-items:center;gap:10px;width:100%;min-height:var(--row);padding:3px 8px;border-radius:7px}
+.item:hover{background:var(--slate)} .item[aria-current=true]{background:var(--lift)}
+.item .num{color:var(--soft);font-size:12.5px}
+.side footer{border-top:1px solid var(--line);padding:8px 10px;flex:none}
+.primary{background:var(--accent);color:#0c0718;font-weight:600;border-radius:8px;padding:8px 14px;text-align:center}
+.primary:hover{filter:brightness(1.1)}
+.side .primary{display:block;margin:0 14px 4px;width:calc(100% - 28px);flex:none}
+.side .navask .primary{display:inline-block;width:auto;margin:0}
+.plain{border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:var(--slate);text-align:center}
+.plain:hover{background:var(--lift)}
+.lamp{width:9px;height:9px;border-radius:50%;flex:none;background:var(--c,var(--claude));opacity:var(--o,1);box-shadow:0 0 calc(var(--o,1)*11px) var(--c,var(--claude))}
+
+.top{grid-column:2/4;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--coal);min-width:0}
+.icon{width:30px;height:30px;display:grid;place-items:center;border-radius:7px;color:var(--soft);flex:none}
+.icon:hover{background:var(--lift);color:var(--text)}
+.switch{display:flex;background:var(--void);border-radius:9px;padding:3px;flex:none}
+.switch button{padding:4px 15px;border-radius:7px;color:var(--soft);font-weight:500}
+.switch button[aria-pressed=true]{background:var(--lift);color:var(--text)}
+.search{flex:1;max-width:400px;margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--void);border:1px solid var(--line);border-radius:9px;padding:0 10px;min-width:90px}
+.search:focus-within{border-color:var(--accent)}
+.search input{background:none;border:0;outline:0;height:32px;width:100%;min-width:0}
+.search input::placeholder{color:var(--soft)}
+kbd{font:inherit;font-size:12px;color:var(--soft);white-space:nowrap}
+main{grid-row:2;overflow:hidden;position:relative;min-width:0}
+.view{position:absolute;inset:0;overflow:auto}
+
+#graph{overflow:hidden;background:
+  radial-gradient(48% 62% at 30% 40%,rgba(112,66,220,.20),transparent 70%),
+  radial-gradient(46% 60% at 74% 66%,rgba(38,88,210,.17),transparent 70%),var(--void)}
+#graph canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#graph canvas.hit{cursor:pointer}#graph canvas.drag{cursor:grabbing}
+.tools{position:absolute;left:0;right:0;top:0;padding:12px 16px 20px;z-index:4000;background:linear-gradient(rgb(9,9,14) calc(100% - 10px),transparent);display:flex;gap:8px;align-items:center;pointer-events:none;flex-wrap:wrap}
+.tools>*{pointer-events:auto}
+.bar{display:flex;background:rgba(15,15,21,.88);border:1px solid var(--line);border-radius:9px;padding:3px}
+.bar button{padding:4px 11px;border-radius:6px;color:var(--soft)}
+.bar button:hover{color:var(--text)} .bar button[aria-pressed=true]{background:var(--lift);color:var(--text)}
+.tools#crumbs{top:auto;bottom:14px;left:16px;right:auto;max-width:calc(100% - 32px);padding:4px 8px;gap:2px;background:rgba(22,21,34,.86);border:1px solid rgba(255,255,255,.12)}
+#crumbs button{color:var(--soft);padding:3px 7px;border-radius:6px;font-size:12.5px}#crumbs button:last-child{color:var(--text);font-weight:600}#crumbs button:hover{color:var(--text)}#crumbs span{color:var(--soft);opacity:.6}
+.key{margin-left:auto;display:flex;gap:14px;color:var(--soft);font-size:12.5px}
+.key span{display:flex;align-items:center;gap:7px}
+#boxes{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.bar button:disabled{opacity:.38;cursor:default}
+.c2,.shead{position:absolute;left:0;top:0;width:204px}
+.c2{height:62px;padding:7px 11px;background:#15141e;border:1px solid color-mix(in srgb,var(--c) calc(var(--o)*60%),#2e2d3d);border-radius:10px;box-shadow:0 -5px 14px rgba(0,0,0,.5);cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;pointer-events:auto;text-align:left}
+.c2:hover{background:var(--lift);border-color:var(--c)}.c2.on{border-color:#fff}.c2.lost{border-style:dashed}
+.c2.path{box-shadow:0 0 0 2px var(--accent),0 0 26px color-mix(in srgb,var(--accent) 55%,transparent)}
+.c2.tiny{background:color-mix(in srgb,var(--c) 40%,#15141e);border-width:3px}.c2.tiny>*{opacity:0}
+.c2.ghost{pointer-events:none;transform-origin:0 0;box-shadow:0 18px 40px rgba(0,0,0,.7);background:var(--lift);cursor:grabbing;z-index:5000}
+.ct{display:flex;gap:8px;align-items:center;font-size:13px;min-width:0}.ct b{font-weight:600;flex:1}.ct i{font-style:normal;color:var(--soft);font-size:11.5px;white-space:nowrap}.ct .lamp{width:7px;height:7px}
+.cm{display:block;color:var(--soft);font-size:11.5px;margin-top:9px;padding-left:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shead{height:30px;display:flex;align-items:center;gap:8px;padding:0 4px;font-weight:600;font-size:14px;color:var(--text);opacity:0;pointer-events:none}
+.sname{border-radius:5px;padding:1px 4px;margin-left:-4px;cursor:text;min-width:1ch}.sname[contenteditable=true]{background:var(--slate);outline:1.5px solid var(--accent)}
+#newSubject{position:absolute;top:68px;left:50%;transform:translateX(-50%);padding:14px 30px;border:1.5px dashed #6b6590;border-radius:14px;background:rgba(15,15,21,.92);color:var(--soft);z-index:5500}#newSubject.over{border-color:var(--accent);color:var(--text);background:var(--lift)}
+.ptitle{position:absolute;left:0;top:0;display:flex;gap:8px;align-items:center;max-width:194px;padding:3px 11px;border-radius:99px;background:rgba(13,12,22,.94);border:1px solid color-mix(in srgb,var(--c) 70%,#2e2d3d);font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:auto;z-index:3000}
+.ptitle em{display:none;font-style:normal;font-size:11.5px;color:var(--soft)}.ptitle.listed em{display:inline}.ptitle.listed{max-width:232px}
+.ptitle b{font-weight:600;overflow:hidden;text-overflow:ellipsis}.ptitle i{font-style:normal;font-weight:500;color:var(--soft);font-size:12px}
+.ptitle.big{font-size:15.5px;padding:5px 15px;z-index:3100}.ptitle.on{border-color:#fff;box-shadow:0 0 18px color-mix(in srgb,var(--c) 60%,transparent)}
+#nameBox{position:absolute;left:0;top:0;width:180px;padding:5px 12px;border-radius:99px;background:#1c1a2e;border:1.5px solid var(--accent);text-align:center;font-weight:600;z-index:6500}
+#graph.editing .ptitle{cursor:grab;border-style:dashed}#graph.editing .ptitle.target{border-style:solid;border-color:#fff;background:var(--accent);color:#0c0718}
+#tip{position:absolute;pointer-events:none;background:var(--lift);border:1px solid #3a3a4d;border-radius:9px;padding:9px 12px;max-width:290px;font-size:13px;z-index:6000;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+
+.pad{padding:20px 24px 70px}
+.headline{display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+.headline h1{font-size:21px}
+select{background:var(--slate);border:1px solid var(--line);border-radius:8px;padding:6px 9px;max-width:100%}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 150px 92px 100px;align-items:center;gap:14px;width:100%;min-height:var(--row);padding:2px 12px 2px calc(12px + var(--lv,0)*23px);border-radius:7px;cursor:pointer}
+.row:hover{background:var(--slate)} .row.on{background:var(--lift)}
+.row>:first-child{display:flex;align-items:center;gap:10px;min-width:0}
+.row .r{text-align:right}
+.row .meta{color:var(--soft);font-size:12.5px}
+.tw{width:12px;color:var(--soft);flex:none;transition:transform .16s}.open>span>.tw{transform:rotate(90deg)}
+.space{font-size:16px;font-weight:600}.row:has(.space){min-height:46px}.proj{font-weight:600}
+.cols{color:var(--soft);font-size:12.5px;cursor:default;border-bottom:1px solid var(--line);border-radius:0}.cols:hover{background:none}
+.moved{color:var(--warn);font-size:12.5px;white-space:nowrap}
+mark{background:rgba(165,132,255,.35);color:inherit;border-radius:3px}
+
+.ws{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:30px;align-items:start}
+.hero{display:flex;gap:20px;align-items:center;margin:12px 0 24px;flex-wrap:wrap}
+.hero svg{width:150px;height:104px;flex:none}
+.hero h1{font-size:29px}.hero .primary{padding:12px 24px;font-size:16px}
+.ws h2{font-size:15px;margin:22px 0 7px}.ws h2:first-child{margin-top:0}
+.ws .row{grid-template-columns:minmax(0,1fr) 138px 84px;gap:10px}
+textarea,.field{width:100%;background:var(--slate);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:88px;resize:vertical}
+
+.info{grid-row:2;width:292px;background:var(--coal);border-left:1px solid var(--line);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+.info h2{font-size:18px;overflow-wrap:anywhere}
+.info dl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:7px 10px;font-size:13px}
+.info dt{color:var(--soft)} .info dd{overflow-wrap:anywhere}
+.warnbox{border:1px solid rgba(234,176,99,.45);background:rgba(234,176,99,.09);border-radius:10px;padding:11px 12px;font-size:13px;display:grid;gap:9px}
+.stack{display:grid;gap:8px}
+
+dialog{margin:auto;background:var(--coal);color:var(--text);border:1px solid #3a3a4d;border-radius:16px;padding:0;width:min(620px,94vw);max-height:90vh;box-shadow:0 30px 90px #000}
+dialog::backdrop{background:rgba(4,4,8,.68)}
+dialog form{padding:22px 24px;display:grid;gap:16px}
+#formNew{grid-template-columns:minmax(0,1fr)} /* keep the new-chat form inside the window, never side to side */
+dialog label{display:grid;gap:6px;font-size:13px;color:var(--soft)} dialog label>*{color:var(--text);font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.two>*{min-width:0}.two select,.two input{width:100%;min-width:0} /* long folder names must not widen the dialog */
+fieldset{border:0;padding:0;min-width:0} legend{font-size:13px;color:var(--soft);padding:0 0 7px}
+.profiles{max-height:246px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.profiles label{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:11px;align-items:center;padding:8px 13px;cursor:pointer}
+.profiles label+label{border-top:1px solid var(--line)}
+.profiles label:hover{background:var(--slate)}.profiles label:has(:checked){background:var(--lift)}
+.profiles label>.lamp{font-size:0}
+input[type=radio],input[type=range]{accent-color:var(--accent)}
+.foot{display:flex;gap:10px;align-items:center}
+.swatches{display:flex;gap:10px}.swatches button{width:30px;height:30px;border-radius:50%;background:var(--c)}.swatches [aria-pressed=true]{box-shadow:0 0 0 3px var(--coal),0 0 0 5px var(--text)}
+#toast{pointer-events:none;position:fixed;left:50%;top:62px;transform:translateX(-50%);background:var(--lift);border:1px solid #454260;padding:11px 17px;border-radius:11px;max-width:min(560px,90vw);box-shadow:0 12px 40px rgba(0,0,0,.6);z-index:20}
+.none{padding:56px 20px;text-align:center;color:var(--soft)}
+@media(max-width:1080px){.info{position:absolute;right:0;top:54px;bottom:0;z-index:5}.ws{grid-template-columns:1fr}.key{display:none}}
+@media(max-width:620px){.app{grid-template-columns:0 minmax(0,1fr) auto}.row,.ws .row{grid-template-columns:minmax(0,1fr) 84px}.row .hide{display:none}.switch button{padding:4px 9px}kbd{display:none}.two{grid-template-columns:1fr}.info{width:min(292px,90vw)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* frosted glass: soft colour behind, translucent blurred surfaces on top */
+body{background:radial-gradient(40% 55% at 8% 18%,rgba(122,70,230,.38),transparent 70%),radial-gradient(38% 52% at 96% 12%,rgba(48,110,235,.30),transparent 70%),radial-gradient(46% 55% at 62% 104%,rgba(165,80,220,.26),transparent 70%),var(--void)}
+.side,.top,.info,.bar,.c2,#tip,#newSubject,#toast,dialog{-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+.side,.top,.info{background:rgba(22,21,34,.46);border-color:rgba(255,255,255,.09)}
+#graph{background:radial-gradient(48% 62% at 30% 40%,rgba(112,66,220,.24),transparent 70%),radial-gradient(46% 60% at 74% 66%,rgba(38,88,210,.21),transparent 70%),rgba(7,7,11,.62)}
+.bar{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.09)}
+.ptitle{background:rgba(36,33,58,.82);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.35)}
+.ptitle.on{background:rgba(70,58,112,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 18px color-mix(in srgb,var(--c) 60%,transparent)}
+.ptitle.lost{border-style:dashed}
+.c2{background:#1d1c2a;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 -5px 14px rgba(0,0,0,.4)}
+.c2:hover{background:#302b49}
+#tip,#toast{background:rgba(34,32,52,.72);border-color:rgba(255,255,255,.14)}
+dialog{background:rgba(24,23,37,.66);border-color:rgba(255,255,255,.12)}
+.shead{text-shadow:0 1px 8px #000,0 0 3px #000}
+.tools{background:none;padding-bottom:0;pointer-events:none}
+.tools .key{background:rgba(22,21,34,.66);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:6px 12px;flex-wrap:wrap;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.info h2{padding-right:46px}
+@media(prefers-reduced-transparency:reduce){.side,.top,.info,.bar,.ptitle,.c2,#tip,#toast,dialog{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--coal)}}
+
+.deskbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}.deskbar h1{font-size:21px}
+.deskbar select{background:var(--slate);border:1px solid var(--line);border-radius:8px;padding:7px 8px}
+.deskbar button:disabled{opacity:.4;cursor:default}.colstep{align-items:center;font-size:12.5px;color:var(--soft)}.colstep>span{padding:0 4px}
+.hint{margin:-8px 0 16px}
+.desk{display:grid;gap:10px;grid-template-columns:repeat(var(--cols),minmax(132px,1fr));align-content:start;min-width:calc(var(--cols)*142px - 10px)}
+.tile{position:relative;display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:10px;min-width:0;min-height:0;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;background:rgba(255,255,255,.05)}
+.tile[style*="--tag"]{background:color-mix(in srgb,var(--tag) 17%,transparent)}
+.tile:hover{background:rgba(255,255,255,.095)}
+.tile.dim{opacity:.28}.tile.lifting,.fb.lifting{opacity:.3}
+.tt{display:flex;gap:8px;align-items:flex-start;min-width:0}.tt .lamp{margin-top:5px;width:8px;height:8px}
+.tt b{flex:1;min-width:0;font-size:13.5px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.tt .star{font-style:normal;color:var(--warn);font-size:12px}
+.tn{font-size:12px;color:var(--soft)}
+.tm>.age{flex:none}
+.tm{margin-top:auto;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--soft);min-width:0;white-space:nowrap}.tm>span{flex:1}
+.st{font-style:normal;font-size:11px;color:#cbb8ff;flex:none}.st.approval,.st.waiting{color:var(--warn)}.st.busy{color:var(--local)}
+.x{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;background:rgba(62,57,92,.96);line-height:1}.x:hover{background:#7a4a5e}
+.fb{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-radius:10px}
+.fb header{height:22px;flex:none;display:flex;align-items:center;gap:6px;padding:0 2px;user-select:none;-webkit-user-select:none}
+.fb header b{flex:1;font-size:12.5px;font-weight:600;color:var(--tag,var(--soft))}
+.fb header button{display:flex;gap:5px;align-items:center;padding:1px 6px;border-radius:6px;font-size:12px;color:var(--soft);flex:none}.fb header button:hover{background:var(--lift);color:var(--text)}
+.fb.narrow header button span{display:none}.fb.narrow header{gap:1px}
+.fbody{flex:1;min-height:0;overflow:auto;display:grid;gap:10px;align-content:start;scroll-snap-type:y mandatory}
+.tile.mini{padding:7px 10px;scroll-snap-align:start}.tile.mini .tt b{font-size:12.5px}.tile.mini .tm{font-size:11.5px}
+.tile.mini.folder .tt b,.tile.short .tt b,html[data-density=compact] .tile .tt b{-webkit-line-clamp:1}.tile.short{padding:6px 9px;gap:1px}.tile.short .tn{display:none}
+.fb .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:0 8px 8px}.fb .empty .primary{padding:5px 12px}
+/* editing the layout */
+.arranging .tile{cursor:grab;touch-action:none}.arranging>.tile .tt{padding-right:18px}
+.arranging .fb{outline:1px dashed rgba(255,255,255,.3);outline-offset:4px}.arranging .fb header{cursor:grab;touch-action:none}
+.rs{position:absolute;right:3px;bottom:3px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;border-right:2px solid rgba(255,255,255,.4);border-bottom:2px solid rgba(255,255,255,.4);border-radius:0 0 9px 0}
+.drop{border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 18%,transparent);pointer-events:none;z-index:5;display:grid;place-items:center;font-size:13px;font-weight:600}
+.drop.no{border-color:var(--warn);background:rgba(234,176,99,.14)}.drop[hidden]{display:none}
+.dghost{position:fixed!important;left:0;top:0;z-index:6000;pointer-events:none;opacity:.93;margin:0;box-shadow:0 18px 40px #000}
+.menu{position:fixed;z-index:7000;min-width:210px;padding:5px;border-radius:11px;background:rgba(34,32,52,.97);border:1px solid #454260;box-shadow:0 18px 44px #000;display:grid}.menu[hidden]{display:none}
+.menu>button{text-align:left;padding:7px 10px;border-radius:7px;font-size:13.5px}.menu>button:hover,.menu>button:focus-visible{background:var(--lift)}
+.menu .sw{display:flex;gap:8px;padding:8px 10px 4px;border-top:1px solid var(--line);margin-top:4px}.menu .sw button{width:18px;height:18px;border-radius:50%;background:var(--c);border:1px solid rgba(255,255,255,.45)}
+.pick{max-height:min(420px,52vh);overflow:auto;display:grid;gap:2px;align-content:start}.pick h3{font-size:12.5px;color:var(--soft);font-weight:500;padding:10px 4px 3px}
+.pick button{display:flex;gap:12px;justify-content:space-between;text-align:left;padding:7px 9px;border-radius:7px;min-width:0}.pick button>:first-child{flex:1}.pick button>:last-child{max-width:45%}
+.pick button:hover{background:var(--lift)}.pick button:disabled{opacity:.45;cursor:default;background:none}
+.fhead{display:flex;gap:14px;align-items:center}.fhead .field{flex:1}
+.fcols{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;min-height:0}
+.fleft{max-height:min(560px,62vh);overflow:auto;display:grid;gap:14px;padding-right:6px;align-content:start}
+.fright{max-height:min(560px,62vh);overflow:auto;border-left:1px solid var(--line);padding-left:16px;align-self:stretch}
+.fright .big{font-size:34px;font-weight:600;line-height:1.1}.fright ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:7px;font-size:12.5px}.fright li{display:flex;gap:8px;align-items:center;min-width:0}.fright li .clip{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:12.5px;color:var(--text)}
+.chip i{font-style:normal;color:var(--soft);font-size:11px}.chip:hover{border-color:#5d5780}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#0c0718;font-weight:600}.chip[aria-pressed=true] i{color:#2a2040}
+.chip:disabled{opacity:.35;cursor:default}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:9px;padding:2px;justify-self:start}.seg button{padding:4px 11px;border-radius:6px;color:var(--soft);font-size:12.5px}.seg button[aria-pressed=true]{background:var(--lift);color:var(--text)}
+.fleft fieldset p{margin-top:6px}
+#fMore summary{cursor:pointer;font-size:12.5px;color:var(--soft);padding:2px 0}#fMore>*+*{margin-top:6px}
+.ftree{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:4px}
+dialog .ftree label{display:flex;gap:8px;align-items:center;padding:3px 6px 3px calc(6px + var(--lv)*15px);border-radius:6px;color:var(--text);font-size:13px}
+dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftree i{font-style:normal;color:var(--soft);font-size:11.5px}
+@media(max-width:760px){.fcols{grid-template-columns:1fr}.fright{display:none}}
+@media(prefers-reduced-transparency:reduce){.tile{background:var(--coal)}}
+
+/* ---- app only: chats and commands ---- */
+#term{display:flex;flex-direction:column;overflow:hidden;background:#0b0b11}#term[hidden]{display:none}
+#tabs{display:flex;gap:3px;padding:8px 10px 0;overflow-x:auto;flex:none;background:var(--void)}#tabs:empty{display:none}
+.ttab{display:flex;align-items:center;max-width:250px;min-width:0;flex:0 1 auto;border-radius:9px 9px 0 0;background:rgba(255,255,255,.04);color:var(--soft);font-size:12.5px}
+.ttab[aria-selected=true]{background:#0b0b11;color:var(--text)}
+.ttab button{padding:6px 8px}.ttab button:first-child{display:flex;gap:7px;align-items:center;min-width:0;padding-left:12px}.ttab .lamp{width:7px;height:7px;flex:none}
+#termbar{display:flex;gap:8px;align-items:center;padding:7px 10px;flex:none;border-bottom:1px solid rgba(255,255,255,.07)}#termbar[hidden]{display:none}
+#termbar code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px "SF Mono",Menlo,monospace;color:var(--soft);user-select:text;-webkit-user-select:text}
+#termbar button{padding:3px 10px;font-size:12px}
+#popGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-auto-rows:96px;gap:10px;max-height:56vh;overflow:auto;padding:2px}
+#chatColours{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}.swatch{display:flex!important;flex-direction:row!important;gap:8px;align-items:center}.swatch input{width:30px;height:24px;padding:0;border:0;background:none;cursor:pointer}
+.chatpane{position:absolute;inset:0;display:flex;flex-direction:column}.chatpane[hidden]{display:none}
+.chead{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.08);flex:none}
+.chead .grow{display:flex;flex-direction:column;min-width:180px}.chead button,.chead select{padding:4px 9px;font-size:12px}
+.clog{flex:1;min-height:0;overflow:auto;padding:16px 18px;font-size:var(--c-size);line-height:1.55;user-select:text;-webkit-user-select:text;cursor:auto}
+.msg{max-width:880px;margin:0 auto 12px}.msg .body{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .who{font-size:11.5px;font-weight:700;margin-bottom:3px}.msg .who .soft{font-weight:400}
+.msg.you{color:var(--c-you);background:color-mix(in srgb,var(--c-you) 11%,transparent);border-radius:11px;padding:9px 13px}
+.msg.claude{color:var(--c-claude);padding:0 13px}
+.msg.shellcmd{color:var(--c-cmd);border-left:3px solid var(--c-cmd);background:rgba(255,255,255,.04);border-radius:0 9px 9px 0;padding:7px 12px}
+.msg.act{color:var(--c-act);border-left:3px solid var(--c-act);padding:3px 12px}
+.msg.note{color:var(--soft);text-align:center;font-size:.88em}.msg.working{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.4}}
+.msg.ask{border:1.5px solid var(--c-ask);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--c-ask) 8%,#0b0b11)}.msg.ask .who{color:var(--c-ask)}.msg.ask .body{white-space:normal}
+.bang{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--c-ask);color:#14120c;font-style:normal;font-weight:800;margin-right:4px}
+.msg pre{margin:6px 0;font:.92em/1.45 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.35);border-radius:8px;padding:8px 10px;max-height:320px;overflow:auto}
+.msg .give{color:var(--c-give);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:copy}.msg .give.copied{background:color-mix(in srgb,var(--c-give) 30%,transparent)}
+.msg code{font:.92em "SF Mono",Menlo,monospace;background:rgba(255,255,255,.08);border-radius:4px;padding:0 4px}.msg code.run{background:none;padding:0;white-space:pre-wrap}
+.msg table{border-collapse:collapse;white-space:normal;margin:6px 0;display:block;overflow-x:auto}.msg td,.msg th{border:1px solid rgba(255,255,255,.14);padding:3px 10px;text-align:left}
+.msg pre.minus{color:#ff9aa8}.msg pre.plus{color:#84e6b4}
+.out summary{color:var(--c-out);cursor:pointer;font-size:.85em}.out pre{color:var(--c-out)}.out.bad summary{color:#ff7a8c}
+.msg.ask fieldset{border:0;padding:0;margin:0 0 10px}.msg.ask legend{font-weight:700;margin-bottom:6px;color:var(--text)}.opt{display:flex;gap:9px;align-items:flex-start;padding:5px 0;cursor:pointer}.opt span{display:flex;flex-direction:column}.msg.ask .field{width:100%;margin-top:4px}
+.msg.ask .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cfoot{position:relative;flex:none;padding:10px 14px 12px;border-top:1px solid rgba(255,255,255,.08)}
+.row3{display:flex;gap:8px;align-items:flex-end;max-width:880px;margin:0 auto}.row3 textarea{flex:1;resize:none;min-height:38px;max-height:180px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--c-you);font:var(--c-size)/1.5 inherit;font-family:inherit;padding:8px 12px}
+.row3 textarea.bangmode{border-color:var(--c-cmd);color:var(--c-cmd);font-family:"SF Mono",Menlo,monospace}.cfoot .bhint{max-width:880px;margin:0 auto 6px;color:var(--c-cmd)}
+.slash{position:absolute;left:14px;right:14px;bottom:100%;max-width:880px;margin:0 auto;max-height:260px;overflow:auto;background:#1b1a27;border:1px solid var(--line);border-radius:11px;padding:5px;z-index:5}.slash[hidden]{display:none}
+.slash button{display:flex;gap:10px;width:100%;text-align:left;padding:6px 9px;border-radius:7px}.slash button b{flex:none}.slash button[aria-selected=true]{background:var(--lift)}
+#terms{flex:1;min-height:0;position:relative}.termbox{position:absolute;inset:6px 4px 4px 10px}.termbox[hidden]{display:none}
+#terms.none::before{content:'No chats open. Pick one from Graph, Tree or Grid, or press New chat.';position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);padding:20px;text-align:center}
+.cmd{border-radius:11px;background:rgba(255,255,255,.045);padding:10px 12px;margin-bottom:8px}
+.cmd header{display:flex;gap:12px;justify-content:space-between}.cmd header .clip{font-weight:600;font-size:13px}.cmd header .small{flex:none}
+.cmd pre{margin:7px 0;font:12px/1.5 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;user-select:text;-webkit-user-select:text}
+.cmd .row2{display:flex;gap:8px}.cmd .row2 button{padding:3px 10px;font-size:12px}
+.cmdtools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.cmdtools .field{flex:1;min-width:220px}
+.pbtns{display:grid;gap:8px}
+.clog a[href]{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;cursor:pointer}
+.linkmenu{position:fixed;z-index:30;display:grid;min-width:170px;padding:5px;background:#1b1a27;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px #000}
+.linkmenu button{padding:6px 10px;border-radius:7px;text-align:left}.linkmenu button:hover,.linkmenu button:focus-visible{background:var(--lift)}
+
+/* ---- sidebar boxes ---- */
+.side nav{padding:0 8px 8px}.side h2{padding:1px 8px 4px}
+.boxes>.gap{height:10px;display:flex;justify-content:center;align-items:center}
+.gap .grip{opacity:0;width:36px;height:10px;line-height:8px;font-size:13px;color:var(--soft);text-align:center;cursor:grab;border-radius:5px;touch-action:none}
+.gap:hover>.grip,.gap>.grip:focus-visible{opacity:1;background:var(--lift)}
+.box{border:1px solid rgba(255,255,255,.1);border-radius:11px;padding:6px 4px;background:rgba(255,255,255,.025)}
+.box .box{border-radius:8px;padding:4px 2px;background:rgba(255,255,255,.035)}.box .gap{height:8px}.box .boxes>.gap:first-child{height:4px}
+.box.lifting{opacity:.4}.box.dropbefore{box-shadow:0 -6px 0 -3px var(--accent)}.box.dropafter{box-shadow:0 6px 0 -3px var(--accent)}
+.box .none2{padding:0 8px 2px}
+.box[data-key=pinned] .navrow .item .clip{white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.3}
+.navrow{display:flex;align-items:center}.navrow .item{flex:1;min-width:0}.navrow .item.opened{color:var(--text)}.navrow .item.on{background:var(--lift);color:var(--text);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+/* the little triangle that folds each box away */
+#nav .box>h2,#nav .box>h3.pname{display:flex;align-items:center;gap:6px}
+.fold{margin-left:auto;width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--soft);font-size:11px;line-height:1;transition:transform .24s cubic-bezier(.32,.72,0,1),background .15s}
+.fold:hover,.fold:focus-visible{background:var(--lift);color:var(--text)}
+.box.folded .fold{transform:rotate(-90deg)}
+/* results under the top search */
+.search{position:relative}
+#qsug{position:absolute;top:calc(100% + 6px);right:0;width:min(460px,92vw);max-height:min(58vh,520px);overflow:auto;background:rgba(24,23,37,.95);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;display:grid;gap:2px;z-index:60;box-shadow:0 18px 50px #000}
+#qsug[hidden]{display:none}
+#qsug .found{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:8px;text-align:left}
+#qsug .found:hover,#qsug .found:focus-visible{background:var(--lift)}
+#qsug .found b{display:block;font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#qsug .qf{display:flex;gap:4px;align-items:center;padding:4px 4px 6px}
+#qsug .qf button{padding:2px 9px;border-radius:7px;font-size:12px;border:1px solid var(--line)}
+#qsug .qf button[aria-pressed=true]{background:var(--lift);color:var(--text)}
+.pinb{opacity:0;width:20px;height:22px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
+.navrow:hover .pinb,.pinb:focus-visible{opacity:1}.pinb:hover{background:var(--lift);color:var(--text)}.pinb[aria-pressed=true]{color:var(--accent)}
+.pname{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--soft);font-weight:600;padding:1px 8px 2px;min-height:21px}
+.pname .fname{font:inherit;color:inherit;padding:0;min-width:0;text-align:left}.pname .fname:hover{color:var(--text)}
+.pencil{opacity:0;font-size:12px;color:var(--soft);padding:0 4px;border-radius:5px}.pname:hover .pencil,.pencil:focus-visible{opacity:1}.pencil:hover{background:var(--lift);color:var(--text)}
+.pname input{width:100%;background:var(--slate);border:1px solid var(--accent);border-radius:6px;padding:1px 6px;font-size:12px}
+.navask{margin:2px 4px 6px;padding:6px 8px;border:1px solid var(--c-ask);border-radius:8px;background:color-mix(in srgb,var(--c-ask) 10%,transparent);display:grid;gap:5px}
+/* one box around the chat that is asking and its request, so the two read as a pair */
+.navgroup{margin:2px 0 8px;padding:2px;border:1px solid color-mix(in srgb,var(--c-ask) 55%,transparent);border-radius:10px;background:color-mix(in srgb,var(--c-ask) 6%,transparent)}
+.navgroup .navask{border:0;background:none;margin:2px 6px 4px;padding:0}
+.navask>div{display:flex;gap:6px}.navask button{padding:2px 12px;font-size:12px;border-radius:7px}
+
+/* ---- settings ---- */
+#dlgLook{width:min(780px,96vw);height:min(620px,90vh);overflow:hidden}
+dialog form.settings{display:grid;grid-template-columns:172px minmax(0,1fr);height:100%;max-height:90vh;padding:0;gap:0}
+.snav{display:flex;flex-direction:column;gap:2px;padding:18px 10px;border-right:1px solid var(--line);min-height:0}
+.snav h2{font-size:19px;padding:0 8px 10px}.snav [data-go]{padding:6px 10px;border-radius:7px;color:var(--soft)}.snav [data-go]:hover{color:var(--text)}.snav [aria-current=true]{background:var(--lift);color:var(--text)}
+.spanels{overflow:auto;padding:20px 24px;min-height:0;max-height:min(620px,90vh)}.spanels section{display:grid;gap:14px;align-content:start}.spanels h3{font-size:16px}
+dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}dialog label.tick>span{display:flex;flex-direction:column}
+.srow{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.srow .grow{display:flex;flex-direction:column;min-width:0}
+.keys{display:grid;grid-template-columns:140px minmax(0,1fr);gap:6px 12px;font-size:13px}.keys dt{color:var(--soft)}
+
+/* ---- the message box and what sits above it ---- */
+.chatpane{background:var(--c-bg)}
+.clog{font-family:var(--c-font);line-height:var(--c-line)}
+.msg{max-width:var(--c-width);margin:0 auto var(--c-gap)}
+.row3,.cfoot .bhint,.cbar,.usage,.slash{max-width:var(--c-width)}
+.cbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 auto 6px}
+.cbar button{padding:3px 10px;font-size:12px}.cbar .seg button{padding:2px 9px}
+.usage{margin:0 auto 6px;display:grid;gap:3px}
+.ubar{display:grid;grid-template-columns:66px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:11.5px;color:var(--soft)}
+.ubar i{display:block;height:3px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}.ubar b{display:block;height:100%;background:var(--accent)}.ubar em{font-style:normal}
+.link{color:var(--accent);text-decoration:underline;font-size:inherit;padding:0}
+.pop{position:absolute;bottom:100%;left:14px;width:min(400px,calc(100% - 28px));max-height:min(380px,55vh);overflow:auto;background:#1b1a27;border:1px solid var(--line);border-radius:11px;padding:6px;z-index:6;display:grid;gap:1px;align-content:start;box-shadow:0 14px 40px #000}
+.pop button{display:flex;gap:10px;align-items:baseline;padding:6px 9px;border-radius:7px;text-align:left;min-width:0}.pop button b{flex:none;font-weight:600}.pop button:hover,.pop button[aria-pressed=true]{background:var(--lift)}
+.pop h3{font-size:11.5px;color:var(--soft);padding:9px 9px 3px}
+.effort{padding:8px 10px;display:grid;gap:7px}.effort input[type=range]{width:100%}.ticks{display:flex;justify-content:space-between;font-size:10.5px}
+.msg.warn{border:1px solid var(--c-ask);color:var(--c-ask);border-radius:9px;padding:7px 12px;font-size:.9em}
+#sideBody{height:min(46vh,420px);display:flex;flex-direction:column;background:var(--c-bg);border-radius:10px}#sideBody .clog{padding:12px}
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side" aria-label="Sidebar">
+    <div class="sizer" id="sizer" title="Drag to make the menu wider or narrower"></div>
+    <button class="primary" data-act="new">New chat</button>
+    <button class="icon" data-act="newwindow" title="New window" aria-label="New window">⧉</button>
+    <nav id="nav"></nav>
+    <footer><div class="strip"><button type="button" class="stat" id="wifi" data-act="retest" title="Connection speed"><span class="meter"><i></i></span><span>Wi-Fi</span></button><button type="button" class="stat" id="ts" data-act="tailscale" title="Tailscale"><i class="light"></i><span>Tailscale</span></button><button type="button" class="stat" data-act="look"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.88-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0-1.2-2.88H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 2.88-1.2V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.87 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 1.2 2.88H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg><span>Settings</span></button></div><div id="status" hidden></div></footer>
+    <button type="button" class="moveme" data-act="menuside" title="Move this menu to the other side" aria-label="Move this menu to the other side">⇄</button>
+  </aside>
+  <header class="top">
+    <button class="icon" data-act="side" aria-label="Show or hide sidebar"><svg width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5" rx="3"/><path d="M6.5 1v12"/></svg></button>
+    <button class="icon" data-act="web" aria-label="Show or hide websites and mockups" title="Websites and mockups"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z"/></svg></button>
+    <div class="switch" role="group" aria-label="View">
+      <button data-view="graph">Graph</button><button data-view="tree">Tree</button><button data-view="grid">Grid</button><button data-view="term">Chats</button><button data-view="cmds">Commands</button>
+    </div>
+    <label class="search"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="m9.6 9.6 3.6 3.6"/></svg>
+      <input id="q" type="search" placeholder="Search projects and chats" aria-label="Search projects and chats"><kbd>⌘ K</kbd></label>
+  </header>
+  <main>
+    <section class="view" id="graph" aria-label="Graph view">
+      <canvas id="cv" role="img" aria-label="Live map of your folders and the chats in the open one. Tree view shows the same items as a keyboard-friendly list."></canvas>
+      <div id="boxes"></div><div id="newSubject" hidden>Drop here to start a new subject</div>
+      <div class="tools">
+        <div class="bar" role="group" aria-label="Move through the tree"><button data-act="down" title="Down the branch, or press the down arrow" aria-label="Down">↓</button><button data-act="up" title="Up the branch, or press the up arrow" aria-label="Up">↑</button></div>
+        <div class="bar" role="group" aria-label="Zoom"><button data-zoom="0.8" aria-label="Zoom out">−</button><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-act="fit" title="Whole tree" aria-label="Whole tree">⤢</button></div>
+        <div class="bar"><button data-act="edit" aria-pressed="false">Edit</button></div>
+        <div class="bar" id="editbar" role="group" aria-label="Edit the graph" hidden><button data-act="addfolder">Add folder</button><button data-act="renamefolder">Rename</button><button data-act="removefolder">Remove</button><button data-act="undo">Undo</button><button data-act="resettree">Reset</button></div>
+        <details class="key"><summary title="What the colours and sizes mean" aria-label="Key">?</summary><div><span><i class="lamp" style="--c:var(--claude)"></i>Claude</span><span><i class="lamp" style="--c:var(--router)"></i>OpenRouter</span><span>Bigger is used more</span><span>Brighter is newer</span><span>Dashed is gone</span></div></details>
+      </div>
+      <nav id="crumbs" class="tools bar" aria-label="Folder path"></nav>
+      <input id="nameBox" aria-label="Folder name" maxlength="60" hidden><div id="tip" hidden></div>
+    </section>
+    <section class="view" id="tree" aria-label="Tree view" hidden></section>
+    <section class="view" id="grid" aria-label="Grid view" hidden></section>
+    <section class="view" id="project" aria-label="Project workspace" hidden></section>
+    <section class="view" id="term" aria-label="Open chats" hidden><div id="tabs" role="tablist"></div><div id="termbar" hidden></div><div id="terms" class="none"></div></section>
+    <section class="view" id="cmds" aria-label="Commands" hidden><div class="pad"><div class="headline"><h1 class="grow">Commands</h1><div class="seg"><button data-cmd="app">Started by the app</button><button data-cmd="chats">Run inside chats</button></div></div>
+      <div class="cmdtools"><input class="field" id="cmdFind" type="search" placeholder="Search commands" aria-label="Search commands"><span id="cmdOnly"></span></div><p class="soft small" id="cmdNote" style="margin-bottom:12px"></p><div id="cmdList"></div></div></section>
+  </main>
+  <aside class="info" id="info" aria-label="Details" hidden></aside>
+</div>
+
+<dialog id="dlgFilter" aria-labelledby="fTitle" style="width:min(900px,96vw)"><form method="dialog">
+  <div class="fhead"><h2 id="fTitle" style="font-size:21px">Filters</h2><input class="field" id="fName" aria-label="Block name" maxlength="60"></div>
+  <div class="fcols">
+    <div class="fleft" id="fBody">
+      <fieldset><legend>Quick picks</legend><div class="chips" id="fQuick"></div></fieldset>
+      <fieldset><legend>Show</legend><div class="seg" id="fWhat"></div></fieldset>
+      <fieldset><legend>Projects and folders</legend><div class="stack"><div class="seg" id="fMode"></div><div class="chips" id="fProjects"></div>
+        <details id="fMore"><summary>Pick an exact folder</summary><input class="field" id="fFind" placeholder="Find a folder" aria-label="Find a folder" style="width:100%"><div class="ftree" id="fTree"></div></details></div></fieldset>
+      <div id="fFields" class="stack" style="gap:14px"></div>
+      <fieldset><legend>Words in the title or folder</legend><input class="field" id="fWords" placeholder="For example: booking" aria-label="Words in the title or folder"></fieldset>
+      <fieldset><legend>Order by</legend><div class="chips" id="fSort"></div></fieldset>
+      <p class="soft small">Choices inside one section add to each other. Each extra section narrows the list.</p>
+    </div>
+    <aside class="fright" id="fLive" aria-live="polite"></aside>
+  </div>
+  <div class="foot"><button class="plain" type="button" data-f="clear">Clear filters</button><span class="grow"></span><button class="plain" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go">Save</button></div>
+</form></dialog>
+
+<dialog id="dlgAdd" aria-labelledby="addTitle" style="width:min(560px,94vw)"><form method="dialog">
+  <h2 id="addTitle" style="font-size:21px">Add a shortcut</h2>
+  <input class="field" id="addQ" placeholder="Search projects, folders and chats" aria-label="Search projects, folders and chats">
+  <div class="pick" id="addList"></div>
+  <div class="foot"><span class="grow"></span><button class="primary" value="done">Done</button></div>
+</form></dialog>
+
+<dialog id="dlgShortcut" aria-labelledby="scTitle" style="width:min(580px,94vw)"><form method="dialog">
+  <h2 id="scTitle" style="font-size:21px">Add a shortcut</h2>
+  <label id="scPasteRow">Quickest way: paste a link, a file path or a command<input class="field" id="scPaste" autocomplete="off" spellcheck="false"></label>
+  <div class="sctypes" id="scTypes" role="group" aria-label="Kind of shortcut"></div>
+  <div class="scfields" id="scFields"></div>
+  <label>Name on the button<input class="field" id="scName" maxlength="60"></label>
+  <div class="foot"><button class="plain" type="button" id="scRemove">Remove</button><span class="grow"></span><button class="plain" value="cancel" formnovalidate>Cancel</button><button class="primary" type="button" id="scSave">Add</button></div>
+</form></dialog>
+
+<dialog id="dlgName" aria-labelledby="nameTitle" style="width:min(380px,94vw)"><form method="dialog">
+  <h2 id="nameTitle" style="font-size:19px">Rename</h2>
+  <input class="field" id="nameIn" aria-label="New name" maxlength="60">
+  <div class="foot"><span class="grow"></span><button class="plain" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go">Save</button></div>
+</form></dialog>
+<div class="menu" id="ctx" role="menu" hidden></div>
+
+<dialog id="dlgNew" aria-labelledby="newTitle" style="width:min(96vw,1180px);height:min(88vh,860px);max-width:none"><form method="dialog" id="formNew" style="overflow:auto">
+  <h2 id="newTitle" style="font-size:21px">New chat</h2>
+  <div class="two"><label>Project<select id="nProject"></select></label><label>Chat name<input class="field" id="nName" placeholder="Optional" maxlength="80"></label></div>
+  <div class="two"><label>Folder<select id="nFolder"></select></label><label>&nbsp;<button type="button" class="plain" id="nPick">Choose another folder…</button></label></div>
+  <fieldset><legend>Setup</legend><div class="profiles" id="nProfiles"></div></fieldset>
+  <div class="two"><label>How Claude should work<select id="nMode"><option value="">Your usual setting</option><option value="manual">Ask before making changes</option><option value="plan">Plan first, then ask</option><option value="auto">Work automatically</option></select></label><label>Open in<select id="nTerm"><option value="app">This app</option><option value="iterm">iTerm</option></select></label></div>
+  <p class="soft small" id="nSummary"></p>
+  <div class="foot"><span class="grow"></span><button class="plain" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go">Start chat</button></div>
+</form></dialog>
+
+<dialog id="dlgLogs" aria-labelledby="logTitle" style="width:min(760px,94vw)"><form method="dialog">
+  <h2 id="logTitle" style="font-size:20px">What this command changed</h2>
+  <div id="logBody"></div>
+  <div class="foot"><span class="grow"></span><button class="plain" value="close">Close</button></div>
+</form></dialog>
+
+<dialog id="dlgChats" aria-labelledby="popTitle" style="width:min(980px,94vw)"><form method="dialog">
+  <div class="headline"><h2 id="popTitle" class="grow" style="font-size:21px"></h2><input class="field" id="popQ" type="search" placeholder="Search these chats" aria-label="Search these chats"></div>
+  <p class="soft small" id="popCount"></p><div id="popGrid"></div>
+  <div class="foot"><button type="button" class="plain" id="popProject">Project page</button><button type="button" class="plain" id="popNew">New chat here</button><span class="grow"></span><button class="primary" value="cancel">Close</button></div>
+</form></dialog>
+
+<dialog id="dlgAsk" aria-labelledby="askTitle" style="width:min(440px,94vw)"><form method="dialog">
+  <h2 id="askTitle" style="font-size:19px"></h2><p class="soft" id="askText"></p>
+  <div class="foot" id="askDo" style="justify-content:flex-end"></div>
+</form></dialog>
+
+<dialog id="dlgLook" aria-labelledby="setTitle"><form method="dialog" class="settings">
+  <nav class="snav" aria-label="Settings sections"><h2 id="setTitle">Settings</h2>
+    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button>
+    <span class="grow"></span><button class="primary" value="done">Done</button></nav>
+  <div class="spanels">
+    <section data-panel="appearance"><h3>Appearance</h3>
+      <fieldset><legend>Accent colour</legend><div class="swatches" id="swatches"></div></fieldset>
+      <label>Spacing<select id="sDensity"><option value="cosy">Comfortable</option><option value="compact">Compact</option></select></label>
+      <label>Graph motion<input type="range" id="sMotion" min="0" max="1" step="0.25"></label>
+      <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="tree">Tree</option><option value="grid">Grid</option></select></label></section>
+    <section data-panel="chat"><h3>Chat</h3>
+      <div class="seg"><button type="button" data-sub-go="look">Colours and text</button><button type="button" data-sub-go="model">Model and behaviour</button></div>
+      <div data-subpanel="look" class="stack"><div id="chatColours"></div><div id="chatSizes" class="two"></div><button type="button" class="plain" id="cReset">Reset colours and text</button></div>
+      <div data-subpanel="model" class="stack"><label>Setup (provider)<select id="mSetup"></select></label><p class="soft small" id="mUsual"></p><button type="button" class="plain" data-do="usual" id="mMakeUsual">Start new chats with this setup</button>
+        <div class="two"><label>Usual model<select id="mModel"></select></label><label>Usual effort<select id="mEffort"></select></label></div>
+        <label class="tick" id="mUltraRow"><input type="checkbox" id="mUltra"><span><b>Ultracode</b><span class="soft small">Claude may run teams of helpers on big tasks. Uses much more of your allowance.</span></span></label>
+        <label>Permissions when a chat opens<select id="mMode"></select></label>
+        <div class="two"><label>Send a message with<select id="mSend"><option value="enter">Return</option><option value="mod">Command and Return</option></select></label><label>Terminal view text size<select id="sTerm"><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label></div></div></section>
+    <section data-panel="sidebar"><h3>Sidebar</h3>
+      <div class="two"><label>Recents shows<select id="sRecent"></select></label><label>Pinned names show<select id="sWords"></select></label></div>
+      <fieldset><legend>Boxes to show</legend><div id="sBoxes" class="stack"></div></fieldset>
+      <button type="button" class="plain" data-do="order">Reset the order of the boxes</button></section>
+    <section data-panel="setups"><h3>Setups</h3><p class="soft small">These are the choices in the list at the top of each chat.</p><div id="sSetups"></div><button type="button" class="primary" data-do="add">Add setup…</button></section>
+    <section data-panel="usage"><h3>Usage and cost</h3><div id="sUsage" class="stack"></div></section>
+    <section data-panel="side"><h3>Side chats</h3><p class="soft small">Type /btw and a question in any chat. It opens a small window that can see the chat, cannot use tools, and is thrown away when you close it.</p><div id="sSide" class="stack"></div></section>
+    <section data-panel="keys"><h3>Shortcuts</h3><dl class="keys">
+      <dt>⌘ K</dt><dd>Search</dd><dt>⌘ ,</dt><dd>Settings</dd><dt>Double-click</dt><dd>Open a chat</dd><dt>Arrows</dt><dd>Move around the graph</dd><dt>Shift and arrows</dt><dd>Jump over chats</dd><dt>/</dt><dd>Claude Code commands</dd><dt>!</dt><dd>Run a command yourself</dd><dt>/btw</dt><dd>Side question</dd><dt>Click a link</dt><dd>Open it on the right</dd><dt>Right-click a link</dt><dd>Open in Safari, or copy it</dd><dt>Escape</dt><dd>Stop Claude, or close a list</dd><dt>⌘ W</dt><dd>Close the chat tab</dd></dl></section>
+    <section data-panel="data"><h3>Your data</h3><p class="soft small">Chats stay where Claude Code keeps them. This app keeps only its own notes: your layout, pins, settings and the list of commands. Nothing is sent anywhere except to the model you are chatting with, and OpenRouter if you switch on its credit bar.</p>
+      <p class="soft small" id="sData"></p><button type="button" class="plain" data-do="reveal">Show the app’s data folder</button><button type="button" class="plain" data-do="edit">Edit the setups file</button></section>
+  </div></form></dialog>
+
+<dialog id="dlgSetup" aria-labelledby="setupTitle" style="width:min(520px,94vw)"><form method="dialog">
+  <h2 id="setupTitle" style="font-size:21px">Add a setup</h2>
+  <fieldset><legend>Found in your router</legend><div id="addFound"></div></fieldset>
+  <fieldset><legend>Or a command you type in Terminal to start Claude Code</legend><div class="fhead"><input class="field" id="addName" placeholder="One word, for example coder-private" aria-label="Command name"><button type="button" class="plain" data-do="command">Add</button></div></fieldset>
+  <fieldset><legend>A provider you do not have yet</legend><button type="button" class="plain" data-do="helper">Set it up with Claude</button><p class="soft small" style="margin-top:6px">Opens a new chat with the request already written for you.</p></fieldset>
+  <div class="foot"><span class="grow"></span><button class="primary" value="done">Close</button></div>
+</form></dialog>
+
+<dialog id="dlgSide" aria-labelledby="sideTitle" style="width:min(720px,94vw)"><form method="dialog">
+  <div class="headline" style="margin:0"><h2 id="sideTitle" class="grow" style="font-size:19px">Side question</h2><button class="plain" value="done">Close</button></div>
+  <div id="sideBody"></div>
+  <div class="row3"><textarea id="sideBox" rows="1" placeholder="Ask something on the side" aria-label="Side question"></textarea><button type="button" class="primary" id="sideSend">Send</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="prices.js"></script>
+<script src="ui.js"></script>
+<script src="chat.js"></script>
+<script src="app.js"></script>
+<script src="shortcuts.js"></script>
+<script src="status.js"></script>
+<script src="settings.js"></script>
+<script src="side.js"></script>
+<script src="links.js"></script>
+<script src="panels.js"></script>
+</body>
+</html>

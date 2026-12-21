@@ -1,0 +1,92 @@
+"""Checks for the chat reader, using made-up chats and made-up keys only. Run: python3 tests/test_scan.py"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TMP = Path(tempfile.mkdtemp())
+os.environ["CC_HOME"], os.environ["CC_PROJECTS"] = str(TMP / "app"), str(TMP / "chats")
+os.environ["CC_ROUTER"] = str(TMP / "router")
+os.environ.pop("CC_CLAUDE", None)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+import scan  # pyright: ignore[reportMissingImports]  (the paths above must be set first)
+
+SID = "11111111-2222-3333-4444-555555555555"
+
+
+def line(kind, content, stamp="2026-12-10T10:00:00Z", **extra):
+    message = {"content": content}
+    if kind == "assistant":
+        message["model"] = "claude-test-1"
+    return json.dumps(dict(type=kind, cwd="/Users/x/Work/Demo", timestamp=stamp, message=message, **extra)) + "\n"
+
+
+def bash(number, command):
+    return line("assistant", [{"type": "tool_use", "id": f"t{number}", "name": "Bash", "input": {"command": command}}])
+
+
+class Redaction(unittest.TestCase):
+    """Made-up secrets must never survive; ordinary commands must stay readable."""
+
+    def test_hides_keys(self):
+        for command, secret in [
+            ("export OPENAI_API_KEY=abcd1234efgh", "abcd1234efgh"),
+            ('curl -H "X-N8N-API-KEY: qwerty99887766" http://x', "qwerty99887766"),
+            ('curl -H "Authorization: Bearer abc.def-ghi123456" http://x', "abc.def-ghi123456"),
+            ("echo sk-or-v1-000000000000000000000000", "000000000000000000000000"),
+            ("echo ghp_1234567890abcdefghij", "1234567890abcdefghij"),
+            ("git clone https://bob:hunter2pass@example.com/r.git", "hunter2pass"),
+            ("sshpass -p 'S3cretPw!' ssh root@host", "S3cretPw!"),
+            ("open 'http://127.0.0.1:3458/?ccr_web_token=Zz9aaBBccDD'", "Zz9aaBBccDD"),
+            ("security add-generic-password -a me -s svc -w Pa55word123", "Pa55word123"),
+            ("echo aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5", "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"),
+        ]:
+            self.assertNotIn(secret, scan.redact(command), command)
+
+    def test_keeps_ordinary_commands(self):
+        for command in ["git log --oneline -n 10", "TOKEN=$(cat ~/.config/ha_token)", 'curl -H "Authorization: Bearer $TOKEN" http://x',
+                        "cd '/Users/x/Documents/Projects/My App' && ls", "git show 3f2a9c1b7d8e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
+                        "claude --resume 11111111-2222-3333-4444-555555555555"]:
+            self.assertEqual(scan.redact(command), command)
+
+
+class Reading(unittest.TestCase):
+    """A chat file is read once, then only its new lines."""
+
+    def test_reads_then_only_new_lines(self):
+        folder = TMP / "chats/-demo"
+        (folder / SID / "subagents").mkdir(parents=True)
+        chat = folder / (SID + ".jsonl")
+        chat.write_text(line("user", "please list the files") + bash(1, "ls") + line("user", [{"type": "tool_result", "tool_use_id": "t1"}])
+                        + line("assistant", [{"type": "text", "text": "Done. Anything else?"}]) + line("user", "no thanks") + '{"half')
+        (folder / SID / "subagents/agent-a.jsonl").write_text(bash(2, "whoami"))
+        first = scan.scan()["projects"][0]["chats"][0]
+        self.assertEqual((first["t"], first["n"], first["asks"], first["end"], first["does"], first["x"]), ("please list the files", 5, 2, "cut", "r", 1))
+        self.assertEqual({r["cmd"] for r in scan.commands(SID)["rows"]}, {"ls", "whoami"})
+
+        chat.write_text(chat.read_text()[:-len('{"half')] + line("assistant", [{"type": "text", "text": "Bye"}]) + bash(3, "pwd"))
+        second = scan.scan()["projects"][0]["chats"][0]
+        self.assertEqual((second["n"], second["end"]), (7, "approval"))
+        self.assertEqual(scan.commands(SID)["total"], 3)
+
+        (scan.APP / "cache.json").unlink()  # reading everything again must not save a command twice
+        scan.scan()
+        self.assertEqual(scan.commands(SID)["total"], 3)
+        self.assertEqual(scan.commands(None, "whoami")["total"], 1)
+
+        own = TMP / "router/other-setup/claude/projects/-demo"
+        own.mkdir(parents=True)
+        (own / "99999999-2222-3333-4444-555555555555.jsonl").write_text(line("user", "hello there") + line("user", "and again"))
+        kept = {c["t"]: c["only"] for p in scan.scan()["projects"] for c in p["chats"]}
+        self.assertEqual(kept, {"please list the files": "", "hello there": "other-setup"})
+
+        chat.write_text(chat.read_text() + line("user", "my key is sk-or-v1-000000000000000000000000") + line("assistant", [{"type": "text", "text": "noted"}], isSidechain=True))
+        recent = scan.history(SID, 2)
+        self.assertEqual((len(recent["items"]), recent["earlier"] > 0), (2, True))
+        self.assertNotIn("000000000000", json.dumps(recent))
+
+
+if __name__ == "__main__":
+    unittest.main()
