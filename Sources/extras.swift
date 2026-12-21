@@ -265,6 +265,14 @@ extension Controller {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeDecisions() }
     }
 
+    /// Chats that have gone quiet while working, so the phone can say the Mac may be waiting for a permission answer.
+    func publishStalled(_ list: [[String: Any]]) {
+        let body: [String: Any] = ["list": list, "at": ISO8601DateFormatter().string(from: Date())]
+        if let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
+            try? data.write(to: support.appendingPathComponent("stalled.json"), options: .atomic)
+        }
+    }
+
     /// Applies answers Atoll wrote, then removes those files so each one counts once.
     func takeDecisions() {
         let folder = support.appendingPathComponent("decisions")
@@ -277,6 +285,53 @@ extension Controller {
                   v == "allow" || v == "deny", let id = d["id"] as? String, !decisionsSeen.contains(id) else { continue }
             decisionsSeen.insert(id)
             call("App.answer(\(js(tab)),\(js(request)),\(js(v)))")
+        }
+    }
+}
+
+extension Controller {
+    /// A phone reaches the app through the small web server in remote/; what you type there arrives here as a file.
+    func watchInbox() {
+        guard !watchingInbox else { return }
+        watchingInbox = true
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeInbox() }
+    }
+
+    /// Runs each waiting phone message in a chat that is open here, then answers the phone through the outbox folder.
+    func takeInbox() {
+        guard ready else { return } /* the page is not up yet: leave the files for the next second */
+        let folder = support.appendingPathComponent("inbox")
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        let out = support.appendingPathComponent("outbox")
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let id = m["id"] as? String, !id.isEmpty else { try? FileManager.default.removeItem(at: file); continue }
+            try? FileManager.default.removeItem(at: file)
+            let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            func answer(_ ok: Bool, _ why: String) {
+                let body: [String: Any] = ["ok": ok, "why": why, "at": ISO8601DateFormatter().string(from: Date())]
+                if let outData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
+                    try? outData.write(to: out.appendingPathComponent(id + ".json"), options: .atomic)
+                }
+            }
+            guard !text.isEmpty else { answer(false, "Nothing to send."); continue }
+            if m["new"] as? Bool == true {
+                guard let folder = m["folder"] as? String, folder.hasPrefix("/") else { answer(false, "No folder was given."); continue }
+                web.callAsyncJavaScript("return App.remoteNew(folder, profile, text)",
+                                        arguments: ["folder": folder, "profile": m["profile"] as? String ?? "", "text": text],
+                                        in: nil, in: .page) { result in
+                    let started = (try? result.get()) as? Bool == true
+                    answer(started, started ? "Started a new chat." : "That folder is not one of your projects.")
+                }
+                continue
+            }
+            guard let sid = m["sid"] as? String else { answer(false, "No chat was given."); continue }
+            web.callAsyncJavaScript("return App.remoteSayBySid(sid, text)", arguments: ["sid": sid, "text": text], in: nil, in: .page) { result in
+                let sent = (try? result.get()) as? Bool == true
+                answer(sent, sent ? "Sent." : "That chat is not open on the Mac. Open it there first.")
+            }
         }
     }
 }

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chatmander">
+<meta name="theme-color" content="#0b0b11">
+<title>Chatmander</title>
+<style>
+  :root { --bg:#0b0b11; --card:#15151d; --line:#26262f; --ink:#eceaf5; --soft:#9a97ad; --accent:#8b7bff; --ok:#37d67a; --no:#ff6b6b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system,system-ui,sans-serif; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:10px; padding:14px 16px 12px; background:rgba(11,11,17,.92); backdrop-filter: blur(12px); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:.2px; }
+  header .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  header .dot.off { background:var(--no); box-shadow:0 0 8px var(--no); }
+  header .grow { flex:1; }
+  header button { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 13px; font:inherit; font-size:14px; }
+  main { padding:14px 14px 90px; }
+  h2 { font-size:12px; text-transform:none; color:var(--soft); font-weight:600; margin:22px 4px 10px; letter-spacing:.2px; }
+  h2:first-child { margin-top:6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin:0 0 10px; }
+  .card.ask { border-color:#4d3f86; }
+  .card.stall { border-color:#5b4a22; background:#1a160c; }
+  .title { font-weight:600; margin-bottom:4px; }
+  .soft { color:var(--soft); font-size:13px; }
+  pre { white-space:pre-wrap; word-break:break-word; font:13px/1.45 "SF Mono",Menlo,monospace; background:#0e0e15; border:1px solid var(--line); border-radius:12px; padding:11px; margin:9px 0 0; overflow-x:auto; }
+  .row { display:flex; gap:10px; margin-top:12px; }
+  .row button { flex:1; min-height:46px; border-radius:12px; border:1px solid var(--line); background:#1e1e28; color:var(--ink); font:600 15px/1 -apple-system,system-ui; }
+  .row button.ok { background:#123d28; border-color:#1f6b45; color:#a9f5c8; }
+  .row button.no { background:#3a1b1b; border-color:#7a3333; color:#ffc2c2; }
+  chat-row, .chatrow { display:block; }
+  .chatrow { display:flex; align-items:center; gap:10px; padding:13px 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:8px; }
+  .chatrow .grow { flex:1; min-width:0; }
+  .chatrow b { display:block; font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chatrow .meta { color:var(--soft); font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .live { font-size:11px; font-weight:700; color:#9dffc6; background:#123d28; border-radius:999px; padding:3px 8px; }
+  .empty { color:var(--soft); font-size:14px; padding:10px 4px; }
+  .msgs { display:flex; flex-direction:column; gap:9px; }
+  .msg { border-radius:14px; padding:10px 12px; max-width:100%; }
+  .msg.you { background:#132238; border:1px solid #24435f; align-self:flex-end; }
+  .msg.claude { background:#17161f; border:1px solid #2a2836; }
+  .msg .who { font-size:11px; color:var(--soft); margin-bottom:3px; font-weight:600; }
+  .msg p { margin:0; white-space:pre-wrap; word-break:break-word; }
+  .msg .gear { color:#b9b3d6; font-family:"SF Mono",Menlo,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+  .reply { position:fixed; left:0; right:0; bottom:0; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:rgba(11,11,17,.94); backdrop-filter:blur(12px); border-top:1px solid var(--line); display:flex; gap:8px; }
+  .reply textarea { flex:1; min-height:46px; max-height:120px; resize:none; border-radius:12px; border:1px solid var(--line); background:#15151d; color:var(--ink); padding:11px 12px; font:15px/1.35 -apple-system; }
+  .reply button { min-width:64px; min-height:46px; border-radius:12px; border:0; background:var(--accent); color:#fff; font:600 15px/1 -apple-system; }
+  .back { background:none; border:0; color:var(--accent); font:inherit; padding:4px 0; margin-bottom:6px; }
+  .fields label { display:block; font-size:12px; color:var(--soft); margin:12px 0 5px; }
+  .fields select, .fields input, .fields textarea { width:100%; border-radius:12px; border:1px solid var(--line); background:#15151d; color:var(--ink); padding:12px; font:15px -apple-system; }
+  .note { font-size:12px; color:var(--soft); margin-top:8px; }
+</style>
+</head>
+<body>
+<header><span class="dot" id="live"></span><h1>Chatmander</h1><span class="grow"></span><button id="newBtn">New chat</button></header>
+<main id="main"><p class="empty">Loading…</p></main>
+<footer class="reply" id="reply" hidden><textarea id="sayBox" placeholder="Message Claude…" rows="1"></textarea><button id="sayBtn">Send</button></footer>
+<script>
+const $ = s => document.querySelector(s), main = $('#main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let data = { projects: [], approvals: [], stalled: [], setups: [] }, view = { name: 'list' }, timer = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  if (r.status === 401) { document.body.innerHTML = '<main><p class="empty">Open the full link, with the token.</p></main>'; throw new Error('token'); }
+  return r.json();
+}
+const when = days => !days ? 'today' : days < 1 ? Math.max(1, Math.round(days * 24)) + 'h ago' : days < 2 ? 'yesterday' : Math.round(days) + ' days ago';
+const prefix = t => { const words = String(t || '').split(/\s+/).filter(Boolean); return words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : ''); };
+
+function shell(html) { main.innerHTML = html; }
+function stop() { clearInterval(timer); timer = null; }
+
+async function loadList() {
+  stop(); view = { name: 'list' };
+  $('#reply').hidden = true;
+  const [chats, approvals, stalled, setups] = await Promise.all([api('/api/chats'), api('/api/approvals'), api('/api/stalled'), api('/api/setups')]);
+  data = { projects: chats.projects || [], approvals: approvals.list || [], stalled: stalled.list || [], setups: setups.setups || [] };
+  const asks = data.approvals.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">${esc(a.title || 'A chat')} needs you</div><div class="soft">${esc(a.text || '')}</div><div class="row"><button class="ok" data-answer="allow">Allow</button><button class="no" data-answer="deny">Deny</button></div></article>`).join('');
+  const quiet = data.stalled.map(s => `<article class="card stall"><div class="title">${esc(s.title || 'A chat')} is quiet</div><div class="soft">No reply for ${Math.round((s.quiet || 0) / 60)} min. Your Mac may be showing a permission request for this chat — it waits until you answer it there.</div></article>`).join('');
+  const rows = data.projects.map(p => `<h2>${esc(p.g)} · ${esc(p.p)}</h2>` + p.chats.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}"><div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${c.live ? '<span class="live">open</span>' : ''}</div>`).join('')).join('');
+  shell((asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '') + `<h2>Chats</h2>` + (rows || '<p class="empty">No chats found.</p>') + `<p class="note">Approvals come from the Mac app. Allow and Deny work while it is open.</p>`);
+  timer = setInterval(loadList, 5000);
+}
+
+async function openChat(sid) {
+  stop(); view = { name: 'chat', sid };
+  $('#reply').hidden = false;
+  const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {};
+  shell(`<button class="back" id="backBtn">‹ Chats</button><h1 style="font-size:19px;margin:0 4px 10px">${esc(t.t || 'Chat')}</h1><div class="msgs" id="msgs"><p class="empty">Loading…</p></div>`);
+  const h = await api('/api/history?sid=' + encodeURIComponent(sid) + '&limit=200');
+  const blocks = text => {
+    if (typeof text === 'string') return [{ who: 'Claude', text }];
+    return (text || []).map(b => b && b.type === 'text' ? { who: 'Claude', text: b.text } : b && b.type === 'tool_use' ? { gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` } : null).filter(Boolean);
+  };
+  const list = [];
+  for (const item of h.items || []) for (const b of blocks(item.content)) list.push({ ...b, who: item.type === 'user' ? 'You' : (b.who || 'Claude') });
+  $('#msgs').innerHTML = list.length ? list.map(m => m.gear
+    ? `<div class="msg claude"><div class="who">Tool</div><div class="gear">${esc(m.gear)}</div></div>`
+    : `<div class="msg ${m.who === 'You' ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><p>${esc(m.text || '')}</p></div>`).join('') : '<p class="empty">No messages yet.</p>';
+  window.scrollTo(0, document.body.scrollHeight);
+  $('#backBtn').addEventListener('click', loadList);
+}
+
+async function send() {
+  const text = $('#sayBox').value.trim(); if (!text || view.name !== 'chat') return;
+  $('#sayBox').value = ''; $('#sayBtn').disabled = true;
+  const sent = await api('/api/say', { sid: view.sid, text });
+  let result = { ok: null };
+  for (let i = 0; i < 20 && result.ok === null; i++) { await new Promise(r => setTimeout(r, 1000)); result = await api('/api/result?id=' + sent.id); }
+  $('#sayBtn').disabled = false;
+  if (result.ok === false) alert(result.why || 'The Mac could not take that.');
+  else openChat(view.sid);
+}
+
+async function compose() {
+  stop(); view = { name: 'new' };
+  $('#reply').hidden = true;
+  const folders = [...new Set(data.projects.flatMap(p => p.chats.map(c => c.cwd)))].filter(Boolean).sort();
+  shell(`<button class="back" id="backBtn">‹ Chats</button><h1 style="font-size:19px;margin:0 4px 10px">New chat</h1><div class="fields"><label>Folder</label><select id="folder">${folders.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select><label>Setup</label><select id="setup">${data.setups.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><label>Message</label><textarea id="text" rows="4" placeholder="What should Claude do?"></textarea><div class="note">Starts in the Mac app, in a folder you already use.</div><div class="row"><button class="ok" id="go">Start</button></div></div>`);
+  $('#backBtn').addEventListener('click', loadList);
+  $('#go').addEventListener('click', async () => {
+    const folder = $('#folder').value, setup = $('#setup').value, text = $('#text').value.trim();
+    if (!text) return;
+    const sent = await api('/api/new', { folder, profile: setup, text });
+    let result = { ok: null };
+    for (let i = 0; i < 20 && result.ok === null; i++) { await new Promise(r => setTimeout(r, 1000)); result = await api('/api/result?id=' + sent.id); }
+    if (result.ok === false) return alert(result.why || 'The Mac could not start that.');
+    loadList();
+  });
+}
+
+main.addEventListener('click', async e => {
+  const answer = e.target.closest('[data-answer]');
+  if (answer) {
+    const card = answer.closest('.card');
+    answer.disabled = true;
+    await api('/api/answer', { tab: card.dataset.tab, request: card.dataset.req, v: answer.dataset.answer });
+    card.querySelector('.soft').textContent = answer.dataset.answer === 'allow' ? 'Allowed.' : 'Denied.';
+    return;
+  }
+  const row = e.target.closest('[data-sid]'); if (row) return openChat(row.dataset.sid);
+  if (e.target.id === 'newBtn') compose();
+});
+$('#sayBtn').addEventListener('click', send);
+$('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('#sayBox').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view.name === 'list') loadList(); });
+loadList().catch(() => {});
+</script>
+</body>
+</html>

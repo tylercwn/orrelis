@@ -78,6 +78,28 @@ Create `~/Library/Application Support/Chatmander/homeassistant.json`:
 
 Restart Chatmander after creating the file. Questions and plans still need the Mac; only yes-or-no requests go to the phone.
 
+## Your chats on your phone, over Tailscale
+
+`remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token, so nothing is reachable from the internet or from ordinary Wi-Fi.
+
+Copy the three files to `~/Library/Application Support/Chatmander/remote/`, then:
+
+```sh
+# once, and again after a reboot until you make it a login item
+nohup /usr/bin/python3 "$HOME/Library/Application Support/Chatmander/remote/remote.py" >/dev/null 2>&1 &
+
+# puts the full link (with the token) on the clipboard without printing it
+/usr/bin/python3 "$HOME/Library/Application Support/Chatmander/remote/link.py"
+```
+
+The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
+
+- Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
+- What the phone can do: see the chat list and any chat's messages, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Starting a new chat is limited to folders you already use.
+- What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
+- A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
+- The server writes requests to no log; the token is never printed.
+
 ## For other apps: approvals
 
 While a chat is waiting for you, Chatmander writes `approvals.json` to its settings folder, listing each request (`tab`, `request`, `title`, `text`). Another app can answer by writing a small file to the `decisions` folder there:

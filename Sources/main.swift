@@ -417,6 +417,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var lastDown: NSEvent?
     var decisionsSeen = Set<String>()
     var watchingDecisions = false
+    var watchingInbox = false
     let connection = Connection()
     lazy var phone: Phone = { let p = Phone(); p.answer = { [weak self] tab, request, v in self?.call("App.answer(\(js(tab)),\(js(request)),\(js(v)))") }; return p }()
     var widened: (from: NSRect, to: NSRect)?
@@ -474,6 +475,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         connection.report = { [weak self] state in self?.call("Status.show(\(js(state)))") }
         connection.visible = { [weak self] in self?.window.occlusionState.contains(.visible) ?? false }
         connection.start()
+        watchInbox()
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.prices() }
         splash("Reading your chats…")
         refresh(first: true)
@@ -732,6 +734,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "iterm": openInITerm(m)
         case "save": save(m)
         case "pending": publishApprovals(m)
+        case "stalled": publishStalled(m["list"] as? [[String: Any]] ?? [])
         case "newwindow": newWindow()
         case "copy":            #if SELFTEST
             call("window.COPIED=\(js(m["text"] as? String ?? ""))")

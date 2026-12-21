@@ -130,6 +130,7 @@ const App = (() => {
     if (!t.saved && !t.name) t.name = text.replace(/\s+/g, ' ').slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
     ensure(t); accepted(); ran.add(t.sid);
+    t.lastAt = Date.now(); t.quietTold = false;
     t.log.querySelector('.working')?.remove();
     ChatView.you(t, text); ChatView.busy(t, true); t.newest.jump();
     t.since = new Date().toISOString();
@@ -150,6 +151,26 @@ const App = (() => {
   }
   setInterval(mirrorTick, 1500);
   addEventListener('focus', () => { for (const t of tabs.values()) if (t.mirror) t.next = 0; mirrorTick(); });
+
+  /* a chat that has gone quiet while working may be waiting for a permission request on the Mac */
+  let stalledSent = '';
+  setInterval(() => {
+    const list = [];
+    for (const t of tabs.values()) {
+      if (t.kind !== 'chat' || !t.proc || !t.busy) continue;
+      const quiet = Math.round((Date.now() - (t.lastAt || Date.now())) / 1000);
+      if (quiet < 90) continue;
+      list.push({ sid: t.sid, title: t.title, quiet });
+      if (!t.quietTold) {
+        t.quietTold = true;
+        ChatView.note(t, 'No reply for a while. If your Mac is asking whether this chat may use your files or folders, it waits until you answer that request on the Mac.');
+      }
+    }
+    const key = JSON.stringify(list);
+    if (key === stalledSent) return;
+    stalledSent = key;
+    host({ op: 'stalled', list });
+  }, 10000);
   function setSetup(t, profile) {
     halt(t); Object.assign(t, { profile, models: null, ...defaults(profile) }); if (['', 'auto'].includes(t.mode)) t.mode = startMode(profile);
     const moved = t.saved && storeOf(setupOf(profile)) !== (t.only || '');
@@ -426,6 +447,20 @@ const App = (() => {
 
   return {
     open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
+    /* called by the Mac side for messages that came from the phone */
+    remoteSayBySid(sid, text) {
+      const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
+      if (!t || t.busy || t.mirror) return false;
+      submit(t, text, () => {});
+      return true;
+    },
+    remoteNew(folder, profile, text) {
+      if (!ALL.some(c => c.cwd === folder)) return false;
+      const id = newChat({ folder, profile: profile || chosen(folder), mode: 'auto', where: 'app' });
+      const t = tabs.get(id); if (!t) return false;
+      submit(t, text, () => {});
+      return true;
+    },
     side: openSide,
     asking: askingList,
     answer(id, request, v) {
@@ -454,6 +489,7 @@ const App = (() => {
     chat(id, m) {
       if (side?.id === id) return sideLive(m);
       const t = tabs.get(id); if (!t || t.kind !== 'chat') return;
+      t.lastAt = Date.now(); t.quietTold = false; /* any word from Claude ends a quiet spell */
       /* a copy gets its own id; follow it */
       if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { t.sid = m.session_id; ran.add(t.sid); t.fork = false; t.only = storeOf(setupOf(t.profile)); }
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
