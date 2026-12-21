@@ -48,6 +48,7 @@ Your chats never leave your Mac. Chatmander only reads Claude Code's files and r
 | `openrouter.ai/api/v1/models` | OpenRouter's public price list | once a day |
 | `captive.apple.com` | whether you are online | every 10 seconds while the window is visible |
 | `speed.cloudflare.com` | the speed shown in the sidebar (up to 4 MB, less on a hotspot) | every 5 minutes while the window is visible |
+| your Home Assistant | approvals sent to your phone, and your answers | only if you set it up (below) |
 | `openrouter.ai/api/v1/credits` and `/key` | your OpenRouter credit and key limit, using your router's key | only if you switch it on in Settings |
 
 Its own settings live in `~/Library/Application Support/Chatmander`.
@@ -59,6 +60,23 @@ Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Appli
 ```python
 ["my-website", "My website", "Client projects"],  # text in the folder path, project name, group
 ```
+
+## Approvals on your phone (Home Assistant)
+
+If you use [Home Assistant](https://www.home-assistant.io) and its iPhone or Android app, Chatmander can send each approval to your phone as a notification with **Allow** and **Deny** buttons, which work from the lock screen. Answering on the Mac clears the notification on the phone.
+
+Create `~/Library/Application Support/Chatmander/homeassistant.json`:
+
+```json
+{"url": "http://homeassistant.local:8123", "tokenFile": "~/.config/ha_token", "notify": "mobile_app_your_phone"}
+```
+
+- `tokenFile` is a file holding a Home Assistant long-lived access token (your profile page in Home Assistant, at the bottom). The token is only sent to that Home Assistant.
+- `notify` is your phone's notify service, without the `notify.` in front.
+- macOS blocks plain `http://` to bare IP addresses. Use a name such as `homeassistant.local`, a Tailscale name such as `homeassistant`, or an `https://` address.
+- To answer away from home, the phone's Home Assistant app needs an address it can reach from outside (for example over Tailscale).
+
+Restart Chatmander after creating the file. Questions and plans still need the Mac; only yes-or-no requests go to the phone.
 
 ## For other apps: approvals
 

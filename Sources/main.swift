@@ -418,14 +418,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var decisionsSeen = Set<String>()
     var watchingDecisions = false
     let connection = Connection()
+    lazy var phone: Phone = { let p = Phone(); p.answer = { [weak self] tab, request, v in self?.call("App.answer(\(js(tab)),\(js(request)),\(js(v)))") }; return p }()
     var widened: (from: NSRect, to: NSRect)?
     let page = resources.appendingPathComponent("web/index.html")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if !SELFTEST
         // first launch after the rename: bring your settings across; the old folder stays as it was
-        if !FileManager.default.fileExists(atPath: support.path), FileManager.default.fileExists(atPath: oldSupport.path) {
-            try? FileManager.default.copyItem(at: oldSupport, to: support)
+        let files = FileManager.default
+        if !files.fileExists(atPath: support.appendingPathComponent("state.json").path), let old = try? files.contentsOfDirectory(atPath: oldSupport.path) {
+            try? files.createDirectory(at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            for name in old where !files.fileExists(atPath: support.appendingPathComponent(name).path) {
+                try? files.copyItem(at: oldSupport.appendingPathComponent(name), to: support.appendingPathComponent(name))
+            }
         }
         #endif
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

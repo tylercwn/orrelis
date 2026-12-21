@@ -259,6 +259,7 @@ extension Controller {
         if let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
             try? data.write(to: support.appendingPathComponent("approvals.json"), options: .atomic)
         }
+        phone.update(m["list"] as? [[String: Any]] ?? [])
         guard !watchingDecisions else { return }
         watchingDecisions = true
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeDecisions() }
