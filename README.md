@@ -6,7 +6,7 @@
 
 Chatmander is a native macOS app for people who run lots of [Claude Code](https://docs.claude.com/en/docs/claude-code) chats across lots of folders. It finds every chat you have ever had, lays them out as a map, a tree or a grid, and lets you reopen, continue and approve them without hunting through terminal windows.
 
-It runs entirely on your Mac. It reads the chat files Claude Code already keeps and starts Claude Code for you; it has no server and no account.
+It runs entirely on your Mac. It reads the chat files Claude Code already keeps and starts Claude Code for you; there is no cloud service and no account.
 
 > Chatmander is an independent community project. It is not made by, affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
 
@@ -82,7 +82,7 @@ Restart Chatmander after creating the file. Questions and plans still need the M
 
 `remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token, so nothing is reachable from the internet or from ordinary Wi-Fi.
 
-Copy the three files to `~/Library/Application Support/Chatmander/remote/`, then:
+Copy the three files in `remote/`, plus `backend/scan.py`, to `~/Library/Application Support/Chatmander/remote/`, then:
 
 ```sh
 # once, and again after a reboot until you make it a login item

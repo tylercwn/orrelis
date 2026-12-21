@@ -18,7 +18,7 @@
   header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:6px; padding:6px 12px; background:rgba(11,11,17,.92); backdrop-filter: blur(12px); border-bottom:1px solid var(--line); }
   .brand { display:flex; align-items:center; gap:9px; min-height:44px; padding:0 10px 0 4px; background:none; border:0; border-radius:12px; }
   .brand:active { background:var(--card); }
-  .logo { position:relative; width:30px; height:30px; border-radius:9px; background:linear-gradient(145deg,#7a6cff,#4a36d6 60%,#1e1556); display:grid; place-items:center; font:700 13px "SF Mono",Menlo,monospace; color:#fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .logo { position:relative; width:30px; height:30px; border-radius:9px; background:linear-gradient(#241545,#0b0b11); display:grid; place-items:center; font:700 13px "SF Mono",Menlo,monospace; color:#fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
   .logo i { position:absolute; top:-3px; right:-3px; width:11px; height:11px; border-radius:50%; background:var(--warn); border:2px solid var(--bg); }
   .logo i[hidden] { display:none; }
   .brand h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:.2px; }
@@ -114,7 +114,7 @@
 </head>
 <body>
 <header>
-  <button class="brand" id="brand" aria-expanded="false" aria-controls="drawer" aria-label="Open the sidebar"><span class="logo">&gt;_<i id="alert" hidden></i></span><h1>Chatmander</h1></button>
+  <button class="brand" id="brand" aria-expanded="false" aria-controls="drawer" aria-label="Open the sidebar"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1>Chatmander</h1></button>
   <span class="dot" id="live" title="Connected to your Mac"></span>
   <span class="grow"></span>
   <button class="tbtn" id="newBtn">New chat</button>
@@ -122,7 +122,7 @@
 
 <div id="scrim"></div>
 <aside id="drawer" aria-label="Chats" aria-hidden="true">
-  <div class="dhead"><span class="logo">&gt;_</span><b>Chats</b></div>
+  <div class="dhead"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg></span><b>Chats</b></div>
   <div class="tools"><input id="find" type="search" placeholder="Search chats" aria-label="Search chats"></div>
   <div class="scroll" id="dlist"></div>
 </aside>
