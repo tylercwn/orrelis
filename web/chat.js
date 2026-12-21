@@ -230,7 +230,7 @@ const ChatView = (() => {
     t.el.querySelectorAll('[data-perm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.perm === (t.mode || '')));
     const pinned = isPinned('c' + t.sid), pin = q('[data-tool=pinside]'); pin.setAttribute('aria-pressed', pinned); pin.title = pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar';
     /* name, a colon, then the start of the model actually in use (the setup's own model when nothing is picked) */
-    const label = setupOf(t.profile)?.name?.replace(/ \(.*\)/, '') || 'Model';
+    const label = (setupOf(t.profile)?.name || '').replace(/ \(.*\)/, '').replace(/\s+(subscription|plan|your usual|usual)$/i, '').trim() || 'Model';
     const model = t.model ? modelName(t, t.model)
       : routerSetup(setupOf(t.profile))?.models.default ? nameOf(routerSetup(setupOf(t.profile)).models.default)
       : t.seen ? nice(t.seen) : t.sid && C['c' + t.sid]?.m ? nice(C['c' + t.sid].m) : '';
