@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chatmander Remote: your chats, on your phone, over Tailscale.
+"""Orrelis Remote: your chats, on your phone, over Tailscale.
 
 Serves one small page and a few JSON calls. It only ever listens on your Tailscale
 address, and every request must carry the long random token from remote.json.
@@ -11,12 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HOME = Path.home()
-SUPPORT = HOME / "Library/Application Support/Chatmander"
+SUPPORT = HOME / "Library/Application Support/Orrelis"
 HERE = Path(__file__).resolve().parent
 SCAN = HERE / "scan.py"
 PAGE = HERE / "index.html"
 CONFIG = SUPPORT / "remote.json"
-COOKIE = "chatmander"
+COOKIE = "orrelis"
+OLD_COOKIE = "chatmander"  # phones linked before the app was renamed stay linked
 CACHE = {"projects": None, "at": 0}
 
 
@@ -86,7 +87,7 @@ def put(folder, body):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Chatmander"
+    server_version = "Orrelis"
 
     def log_message(self, fmt: str, *args: object) -> None:
         pass  # the token is in URLs; never write requests to a log
@@ -95,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
         want = CONFIG_DATA["token"]
         given = ""
         for part in self.headers.get("Cookie", "").split(";"):
-            if part.strip().startswith(COOKIE + "="):
+            if part.strip().startswith((COOKIE + "=", OLD_COOKIE + "=")):
                 given = part.split("=", 1)[1].strip()
         query = self.path.split("?", 1)[1] if "?" in self.path else ""
         for part in query.split("&"):
@@ -212,7 +213,7 @@ def main():
     bind, port = str(CONFIG_DATA["bind"]), int(CONFIG_DATA.get("port") or 8765)
     server = ThreadingHTTPServer((bind, port), Handler)
     threading.Thread(target=watch_self, daemon=True).start()
-    print(f"Chatmander Remote on port {port}", flush=True)
+    print(f"Orrelis Remote on port {port}", flush=True)
     server.serve_forever()
 
 

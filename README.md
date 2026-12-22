@@ -1,14 +1,14 @@
-<p align="center"><img src="docs/icon.png" width="160" alt="Chatmander icon"></p>
+<p align="center"><img src="docs/icon.png" width="160" alt="Orrelis icon"></p>
 
-<h1 align="center">Chatmander</h1>
+<h1 align="center">Orrelis</h1>
 
 <p align="center">Every Claude Code chat on your Mac, in one window.</p>
 
-Chatmander is a native macOS app for people who run lots of [Claude Code](https://docs.claude.com/en/docs/claude-code) chats across lots of folders. It finds every chat you have ever had, lays them out as a map, a tree or a grid, and lets you reopen, continue and approve them without hunting through terminal windows.
+Orrelis is a native macOS app for people who run lots of [Claude Code](https://docs.claude.com/en/docs/claude-code) chats across lots of folders. It finds every chat you have ever had, lays them out as a map, a tree or a grid, and lets you reopen, continue and approve them without hunting through terminal windows.
 
 It runs entirely on your Mac. It reads the chat files Claude Code already keeps and starts Claude Code for you; there is no cloud service and no account.
 
-> Chatmander is an independent community project. It is not made by, affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
+> Orrelis is an independent community project. It is not made by, affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
 
 ## What it does
 
@@ -35,17 +35,17 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 ## Build and run
 
 ```sh
-git clone https://github.com/<you>/chatmander.git
-cd chatmander
+git clone https://github.com/tylercwn/orrelis.git
+cd orrelis
 ./build.sh
-open dist/Chatmander.app
+open dist/Orrelis.app
 ```
 
-To install it, drag `dist/Chatmander.app` into Applications. The build is signed for your own Mac only; if you share the app itself, other Macs will warn that it is from an unidentified developer.
+To install it, drag `dist/Orrelis.app` into Applications. The build is signed for your own Mac only; if you share the app itself, other Macs will warn that it is from an unidentified developer.
 
 ## Privacy
 
-Chatmander sends your chats nowhere of its own. Chatmander reads Claude Code's files and runs Claude Code, exactly as you would in a terminal; what you send in a chat, photos included, goes to the model you picked for it. The only thing it ever writes to a chat file is a new name, when you rename the chat. Signing in is done by Claude Code itself, in your browser. It contacts these addresses, none of which receive anything about you or your chats:
+Orrelis sends your chats nowhere of its own. Orrelis reads Claude Code's files and runs Claude Code, exactly as you would in a terminal; what you send in a chat, photos included, goes to the model you picked for it. The only thing it ever writes to a chat file is a new name, when you rename the chat. Signing in is done by Claude Code itself, in your browser. It contacts these addresses, none of which receive anything about you or your chats:
 
 | Address | Why | How often |
 | --- | --- | --- |
@@ -55,11 +55,11 @@ Chatmander sends your chats nowhere of its own. Chatmander reads Claude Code's f
 | your Home Assistant | approvals sent to your phone, and your answers | only if you set it up (below) |
 | `openrouter.ai/api/v1/credits` and `/key` | your OpenRouter credit and key limit, using your router's key | only if you switch it on in Settings |
 
-Its own settings live in `~/Library/Application Support/Chatmander`.
+Its own settings live in `~/Library/Application Support/Orrelis`.
 
 ## Grouping your projects
 
-Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Application Support/Chatmander/projects.json`, or add rules to `DEFAULT_RULES` in `backend/scan.py`:
+Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Application Support/Orrelis/projects.json`, or add rules to `DEFAULT_RULES` in `backend/scan.py`:
 
 ```python
 ["my-website", "My website", "Client projects"],  # text in the folder path, project name, group
@@ -67,9 +67,9 @@ Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Appli
 
 ## Approvals on your phone (Home Assistant)
 
-If you use [Home Assistant](https://www.home-assistant.io) and its iPhone or Android app, Chatmander can send each approval to your phone as a notification with **Allow** and **Deny** buttons, which work from the lock screen. Answering on the Mac clears the notification on the phone.
+If you use [Home Assistant](https://www.home-assistant.io) and its iPhone or Android app, Orrelis can send each approval to your phone as a notification with **Allow** and **Deny** buttons, which work from the lock screen. Answering on the Mac clears the notification on the phone.
 
-Create `~/Library/Application Support/Chatmander/homeassistant.json`:
+Create `~/Library/Application Support/Orrelis/homeassistant.json`:
 
 ```json
 {"url": "http://homeassistant.local:8123", "tokenFile": "~/.config/ha_token", "notify": "mobile_app_your_phone"}
@@ -80,26 +80,26 @@ Create `~/Library/Application Support/Chatmander/homeassistant.json`:
 - macOS blocks plain `http://` to bare IP addresses. Use a name such as `homeassistant.local`, a Tailscale name such as `homeassistant`, or an `https://` address.
 - To answer away from home, the phone's Home Assistant app needs an address it can reach from outside (for example over Tailscale).
 
-Restart Chatmander after creating the file. Questions and plans still need the Mac; only yes-or-no requests go to the phone.
+Restart Orrelis after creating the file. Questions and plans still need the Mac; only yes-or-no requests go to the phone.
 
 ## Your chats on your phone, over Tailscale
 
 `remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token, so nothing is reachable from the internet or from ordinary Wi-Fi.
 
-Copy the three files in `remote/`, plus `backend/scan.py`, to `~/Library/Application Support/Chatmander/remote/`, then:
+Open Orrelis once, then:
 
 ```sh
-# once, and again after a reboot until you make it a login item
-nohup /usr/bin/python3 "$HOME/Library/Application Support/Chatmander/remote/remote.py" >/dev/null 2>&1 &
+# copies the page into Orrelis's folder and starts it; run it again after a reboot or an update
+./remote/start.sh
 
 # puts the full link (with the token) on the clipboard without printing it
-/usr/bin/python3 "$HOME/Library/Application Support/Chatmander/remote/link.py"
+/usr/bin/python3 "$HOME/Library/Application Support/Orrelis/remote/link.py"
 ```
 
 The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
 
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
-- What the phone can do: tap the **Chatmander logo** for the sidebar (every chat, searchable), read any chat, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Above the text box are three buttons, **setup**, **model** and **effort**, that change what that chat uses from its next message. Starting a new chat is limited to folders you already use.
+- What the phone can do: tap the **Orrelis logo** for the sidebar (every chat, searchable), read any chat, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Above the text box are three buttons, **setup**, **model** and **effort**, that change what that chat uses from its next message. Starting a new chat is limited to folders you already use.
 - Controls and replies work in chats that are open in the Mac app. Others show a note saying so. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
 - The server restarts itself when `remote.py` changes, so updating the files is enough.
 - What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
@@ -108,13 +108,13 @@ The first run writes `remote.json` with the token, the port and the Tailscale ad
 
 ## For other apps: approvals
 
-While a chat is waiting for you, Chatmander writes `approvals.json` to its settings folder, listing each request (`tab`, `request`, `title`, `text`). Another app can answer by writing a small file to the `decisions` folder there:
+While a chat is waiting for you, Orrelis writes `approvals.json` to its settings folder, listing each request (`tab`, `request`, `title`, `text`). Another app can answer by writing a small file to the `decisions` folder there:
 
 ```json
 {"id": "any-unique-id", "tab": "…", "request": "…", "v": "allow"}
 ```
 
-`v` is `allow` or `deny`. Chatmander applies it within a second and deletes the file.
+`v` is `allow` or `deny`. Orrelis applies it within a second and deletes the file.
 
 ## How it is built
 

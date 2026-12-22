@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HOME = str(Path.home())
-APP = Path(os.environ.get("CC_HOME") or Path.home() / "Library/Application Support/Chatmander")
+APP = Path(os.environ.get("CC_HOME") or Path.home() / "Library/Application Support/Orrelis")
 CHATS = Path(os.environ.get("CC_PROJECTS") or Path.home() / ".claude/projects")
 ROUTER = Path(os.environ.get("CC_ROUTER") or Path.home() / ".claude-code-router/profiles")
 CMDS = APP / "chat-commands"

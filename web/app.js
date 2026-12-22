@@ -4,7 +4,7 @@ const App = (() => {
   const THEME = { background: '#0b0b11', foreground: '#e9e7f5', cursor: '#a584ff', selectionBackground: '#4a3f7a', black: '#1d1c28', brightBlack: '#6f6b85',
     red: '#ff7a8c', brightRed: '#ff9aa8', green: '#5fd39a', brightGreen: '#84e6b4', yellow: '#eab063', brightYellow: '#ffcf8a', blue: '#5f9bff', brightBlue: '#8cb8ff',
     magenta: '#c08bff', brightMagenta: '#d6b0ff', cyan: '#45d0bd', brightCyan: '#7ae5d6', white: '#cfccdd', brightWhite: '#ffffff' };
-  const HELPER = 'Please help me add a new model provider or setup to Claude Code Router, so it shows up in Chatmander.\n\nRules: never ask me to paste an API key into this chat; tell me which file to put it in and I will add it myself. Back up the router settings first, and ask me before changing anything.\n\nStart by asking me which provider I want.';
+  const HELPER = 'Please help me add a new model provider or setup to Claude Code Router, so it shows up in Orrelis.\n\nRules: never ask me to paste an API key into this chat; tell me which file to put it in and I will add it myself. Back up the router settings first, and ask me before changing anything.\n\nStart by asking me which provider I want.';
   const tabs = new Map();
   let active = null, made = 0, kind = 'app', only = null, rows = [], asking = null, findT = 0, side = null;
   /* what is known about limits and spending; each is asked for no more often than it needs to be */

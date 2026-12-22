@@ -101,7 +101,7 @@ def spend(client, now=None):
 def fetch(what, key):
     """Ask openrouter.ai, and nowhere else, about your own account."""
     url = "https://openrouter.ai/api/v1/" + what
-    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + key, "User-Agent": "chatmander"})
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + key, "User-Agent": "orrelis"})
     with urllib.request.urlopen(request, timeout=8) as answer:  # noqa: S310
         return json.load(answer).get("data") or {}
 

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Chatmander">
+<meta name="apple-mobile-web-app-title" content="Orrelis">
 <meta name="theme-color" content="#0b0b11">
-<title>Chatmander</title>
+<title>Orrelis</title>
 <style>
   :root { --bg:#0b0b11; --card:#15151d; --line:#26262f; --ink:#eceaf5; --soft:#9a97ad; --accent:#8b7bff; --ok:#37d67a; --no:#ff6b6b; --warn:#ffc46b; --comp:0px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -114,7 +114,7 @@
 </head>
 <body>
 <header>
-  <button class="brand" id="brand" aria-expanded="false" aria-controls="drawer" aria-label="Open the sidebar"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1>Chatmander</h1></button>
+  <button class="brand" id="brand" aria-expanded="false" aria-controls="drawer" aria-label="Open the sidebar"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1>Orrelis</h1></button>
   <span class="dot" id="live" title="Connected to your Mac"></span>
   <span class="grow"></span>
   <button class="tbtn" id="newBtn">New chat</button>
@@ -209,7 +209,7 @@ function paintHome() {
   const rows = recent.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}"><div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</div>`).join('');
   main.innerHTML = (asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '')
     + '<h2>Recent chats</h2>' + (rows || '<p class="empty">No chats found.</p>')
-    + '<p class="note">Tap the Chatmander logo for every chat. Replying and changing the model work in chats that are open on the Mac.</p>';
+    + '<p class="note">Tap the Orrelis logo for every chat. Replying and changing the model work in chats that are open on the Mac.</p>';
 }
 function home() {
   clearInterval(msgT); view = { name: 'home' }; lastMsgs = '';

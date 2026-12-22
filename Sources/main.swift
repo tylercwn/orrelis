@@ -1,4 +1,4 @@
-// The Mac side of Chatmander: the window, the terminals, iTerm and saved files.
+// The Mac side of Orrelis: the window, the terminals, iTerm and saved files.
 // The screens are local web pages with no network access; they may only ask for the things handled in `handle`.
 import Cocoa
 import UniformTypeIdentifiers
@@ -10,9 +10,10 @@ let resources = Bundle.main.resourceURL!
 #if SELFTEST
 let support = URL(fileURLWithPath: env["CC_HOME"]!)
 #else
-let support = URL(fileURLWithPath: home + "/Library/Application Support/Chatmander")
-/// Where the app kept its files under its earlier name; copied across once, never changed.
-let oldSupport = URL(fileURLWithPath: home + "/Library/Application Support/Claude Command Centre")
+let support = URL(fileURLWithPath: home + "/Library/Application Support/Orrelis")
+/// Where the app kept its files under its earlier names, newest first; copied across once, never changed.
+let oldSupport = ["Chatmander", "Claude Command Centre"].map { URL(fileURLWithPath: home + "/Library/Application Support/" + $0) }
+    .first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("state.json").path) }
 #endif
 
 /// A second window runs as its own copy and keeps its own layout, so the two never overwrite each other.
@@ -428,7 +429,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         #if !SELFTEST
         // first launch after the rename: bring your settings across; the old folder stays as it was
         let files = FileManager.default
-        if !files.fileExists(atPath: support.appendingPathComponent("state.json").path), let old = try? files.contentsOfDirectory(atPath: oldSupport.path) {
+        if !files.fileExists(atPath: support.appendingPathComponent("state.json").path), let oldSupport, let old = try? files.contentsOfDirectory(atPath: oldSupport.path) {
             try? files.createDirectory(at: support, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             for name in old where !files.fileExists(atPath: support.appendingPathComponent(name).path) {
                 try? files.copyItem(at: oldSupport.appendingPathComponent(name), to: support.appendingPathComponent(name))
@@ -450,7 +451,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground") // lets the frosted material show through
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 880), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = windowNumber.isEmpty ? "Chatmander" : "Chatmander (\(windowNumber))"
+        window.title = windowNumber.isEmpty ? "Orrelis" : "Orrelis (\(windowNumber))"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
@@ -850,7 +851,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     /// The environment a chat runs in: yours, minus anything left over from another Claude session.
     func environment(_ folder: String) -> [String: String] {
         var variables = env.filter { !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("ANTHROPIC") }
-        variables.merge(["TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "en_GB.UTF-8", "TERM_PROGRAM": "Chatmander", "PWD": folder]) { $1 }
+        variables.merge(["TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": "en_GB.UTF-8", "TERM_PROGRAM": "Orrelis", "PWD": folder]) { $1 }
         return variables
     }
 
@@ -1036,7 +1037,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             holder.submenu = sub
             bar.addItem(holder)
         }
-        menu("Chatmander", [("Settings…", #selector(openSettings), ","), ("-", nil, ""), ("Hide Chatmander", #selector(NSApplication.hide(_:)), "h"), ("-", nil, ""), ("Quit Chatmander", #selector(NSApplication.terminate(_:)), "q")])
+        menu("Orrelis", [("Settings…", #selector(openSettings), ","), ("-", nil, ""), ("Hide Orrelis", #selector(NSApplication.hide(_:)), "h"), ("-", nil, ""), ("Quit Orrelis", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("-", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"),
                       ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         menu("Window", [("Close Chat Tab", #selector(closeTab), "w"), ("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])

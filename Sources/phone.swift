@@ -42,13 +42,13 @@ final class Phone: NSObject, URLSessionWebSocketDelegate {
             let key = tab + "|" + request
             now.insert(key)
             if sent[key] != nil { continue }
-            let tag = "chatmander-" + String(key.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)).suffix(40)
+            let tag = "orrelis-" + String(key.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)).suffix(40)
             sent[key] = tag
             let id = Data(key.utf8).base64EncodedString()
             call(["title": row["title"] as? String ?? "Claude is waiting", "message": row["text"] as? String ?? "Approval needed",
-                  "data": ["tag": tag, "group": "chatmander", "push": ["interruption-level": "time-sensitive"],
-                           "actions": [["action": "CHATMANDER_ALLOW_" + id, "title": "Allow"],
-                                       ["action": "CHATMANDER_DENY_" + id, "title": "Deny", "destructive": true]]]])
+                  "data": ["tag": tag, "group": "orrelis", "push": ["interruption-level": "time-sensitive"],
+                           "actions": [["action": "ORRELIS_ALLOW_" + id, "title": "Allow"],
+                                       ["action": "ORRELIS_DENY_" + id, "title": "Deny", "destructive": true]]]])
         }
         for (key, tag) in sent where !now.contains(key) {
             sent[key] = nil
@@ -110,7 +110,7 @@ final class Phone: NSObject, URLSessionWebSocketDelegate {
         if type == "auth_required" { send(["type": "auth", "access_token": token]) }
         if type == "auth_ok" { nextId += 1; send(["id": nextId, "type": "subscribe_events", "event_type": "mobile_app_notification_action"]) }
         guard type == "event", let data = (m["event"] as? [String: Any])?["data"] as? [String: Any], let action = data["action"] as? String else { return }
-        for (prefix, verdict) in [("CHATMANDER_ALLOW_", "allow"), ("CHATMANDER_DENY_", "deny")] where action.hasPrefix(prefix) {
+        for (prefix, verdict) in [("ORRELIS_ALLOW_", "allow"), ("ORRELIS_DENY_", "deny")] where action.hasPrefix(prefix) {
             guard let raw = Data(base64Encoded: String(action.dropFirst(prefix.count))), let key = String(data: raw, encoding: .utf8) else { return }
             let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
             guard parts.count == 2, sent[key] != nil else { return } // only requests this Mac actually sent
