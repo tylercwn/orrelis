@@ -586,6 +586,9 @@ let nameDone=null;
 function askName(value,done){ nameDone=done; $('#nameIn').value=value; $('#dlgName').showModal(); $('#nameIn').select(); }
 $('#dlgName').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('input')){ e.preventDefault(); $('#dlgName').close('go'); } });
 $('#dlgName').addEventListener('close',()=>{ const v=$('#nameIn').value.trim(); if($('#dlgName').returnValue==='go'&&v) nameDone(v); $('#dlgName').returnValue=''; });
+function popMenu(list,x,y,extra='',item=null){
+  const m=$('#ctx'); m.innerHTML=list.map(([n],i)=>`<button type="button" role="menuitem" data-m="${i}">${n}</button>`).join('')+extra;
+  m.run=list; m.item=item; m.hidden=false; m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px'; m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px'; m.querySelector('button').focus(); }
 function deskMenu(target,x,y){
   const mini=target.closest('.mini'), host=target.closest('[data-item]'); if(!host) return;
   const it=desk.items.find(i=>i.id===host.dataset.item), ref=mini?mini.dataset.ref:it.ref, t=thing(ref), list=[];
@@ -598,8 +601,7 @@ function deskMenu(target,x,y){
     ['Duplicate block',()=>deskChange(()=>desk.items.push({...JSON.parse(JSON.stringify(it)),id:newId(),...freeSpot(desk.items,it.w,it.h)}))],['Delete block',()=>deskRemove(it)]);
   if(!arranging&&it.kind!=='links'){ for(let i=list.length;i--;) if(!t||/^(Rename|Remove from|Hide from)/.test(list[i][0])) list.splice(i,1); }
   if(!list.length) return;
-  const m=$('#ctx'); m.innerHTML=list.map(([n],i)=>`<button type="button" role="menuitem" data-m="${i}">${n}</button>`).join('')+(mini||!arranging?'':`<div class="sw" role="group" aria-label="Colour">${TAGS.map(([v,n])=>`<button type="button" data-tag="${v}" style="--c:${v||'transparent'}" aria-label="${n}" title="${n}"></button>`).join('')}</div>`);
-  m.run=list; m.item=it.id; m.hidden=false; m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px'; m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px'; m.querySelector('button').focus(); }
+  popMenu(list,x,y,mini||!arranging?'':`<div class="sw" role="group" aria-label="Colour">${TAGS.map(([v,n])=>`<button type="button" data-tag="${v}" style="--c:${v||'transparent'}" aria-label="${n}" title="${n}"></button>`).join('')}</div>`,it.id); }
 $('#ctx').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; const m=$('#ctx'); m.hidden=true;
   if(b.dataset.tag!==undefined) return deskChange(()=>{ desk.items.find(i=>i.id===m.item).tag=b.dataset.tag; }); m.run[+b.dataset.m][1](); });
 document.addEventListener('pointerdown',e=>{ if(!e.target.closest('#ctx')) $('#ctx').hidden=true; },true);

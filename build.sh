@@ -29,7 +29,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key><string>To open links to devices on your home network.</string>
-  <key>NSAppleEventsUsageDescription</key><string>So you can open chats and run your shortcuts in iTerm.</string>
+  <key>NSAppleEventsUsageDescription</key><string>So you can open chats and run your shortcuts in iTerm, and jump to the Chrome tab a chat is using.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>To open your chats in the folders where you started them.</string>
   <key>NSDesktopFolderUsageDescription</key><string>To open your chats in the folders where you started them.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>To open your chats in the folders where you started them.</string>

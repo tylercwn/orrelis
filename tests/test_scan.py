@@ -88,5 +88,24 @@ class Reading(unittest.TestCase):
         self.assertNotIn("000000000000", json.dumps(recent))
 
 
+class Browsers(unittest.TestCase):
+    """Which browser a chat is using, and the tab, come from its latest browser step."""
+
+    def follow(self, tool, answer, stamp="2026-12-10T10:00:00Z"):
+        state = scan.blank_state()
+        for text in [line("assistant", [{"type": "tool_use", "id": "b1", "name": tool, "input": {}}], stamp),
+                     line("user", [{"type": "tool_result", "tool_use_id": "b1", "content": [{"type": "text", "text": answer}]}], stamp)]:
+            scan.take(state, json.loads(text))
+        return state["web"], state["tab"], state["page"]
+
+    def test_finds_the_tab(self):
+        tabs = 'Tab Context:\n- Executed on tabId: 72\n- Available tabs:\n  • tabId 71: "One" ("https://a.example/x")\n  • tabId 72: "Two (2)" ("https://b.example/y?token=abc#z")'
+        self.assertEqual(self.follow("mcp__claude-in-chrome__navigate", tabs), ("chrome", "72", "https://b.example/y"))
+        page = "### Page\n- Page URL: https://c.example/p?q=1\n- Page Title: C"
+        self.assertEqual(self.follow("mcp__browser__browser_click", page), ("playwright", "", "https://c.example/p"))
+        self.assertEqual(self.follow("mcp__plugin_playwright_playwright__browser_click", page)[0], "playwright")
+        self.assertEqual(self.follow("mcp__Claude_Browser__navigate", page), ("", "", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

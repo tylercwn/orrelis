@@ -298,8 +298,16 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 #qsug .qf{display:flex;gap:4px;align-items:center;padding:4px 4px 6px}
 #qsug .qf button{padding:2px 9px;border-radius:7px;font-size:12px;border:1px solid var(--line)}
 #qsug .qf button[aria-pressed=true]{background:var(--lift);color:var(--text)}
-.pinb{opacity:0;width:20px;height:22px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
-.navrow:hover .pinb,.pinb:focus-visible{opacity:1}.pinb:hover{background:var(--lift);color:var(--text)}.pinb[aria-pressed=true]{color:var(--accent)}
+.moreb{opacity:0;width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
+.navrow:hover .moreb,.moreb:focus-visible{opacity:1}.moreb:hover{background:var(--lift);color:var(--text)}
+.webb{width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:#ff9f0a}.webb.playwright{color:#ff453a}.webb:hover{background:var(--lift)}.webb+.item{padding-left:4px}
+.files{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-top:8px}.files[hidden]{display:none}.composer .files{margin:2px 0 6px}
+.file{position:relative;display:inline-flex;max-width:260px;border-radius:10px;background:rgba(255,255,255,.07);color:var(--text);font-size:12.5px;overflow:hidden}
+.file>button:first-child{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 10px 6px 6px;text-align:left}.file .ficon{font-style:normal;font-size:10px;font-weight:600;padding:8px 6px;border-radius:6px;background:rgba(255,255,255,.1);color:var(--soft)}
+.file img{display:block;max-width:100%;max-height:220px;border-radius:7px}.msg .file.pic>button:first-child{flex-direction:column;align-items:flex-start;padding:6px}.msg .file.pic .clip{max-width:100%;color:var(--soft)}
+.composer .file img{width:38px;height:38px;object-fit:cover}.composer .file{max-width:210px}.composer .file>button:first-child{padding-right:28px}
+.file .unfile{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;line-height:1}.file.gone{opacity:.5;text-decoration:line-through}
+#terms.dropping .composer{outline:2px dashed var(--accent);outline-offset:3px}
 .pname{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--soft);font-weight:600;padding:1px 8px 2px;min-height:21px}
 .pname .fname{font:inherit;color:inherit;padding:0;min-width:0;text-align:left}.pname .fname:hover{color:var(--text)}
 .pencil{opacity:0;font-size:12px;color:var(--soft);padding:0 4px;border-radius:5px}.pname:hover .pencil,.pencil:focus-visible{opacity:1}.pencil:hover{background:var(--lift);color:var(--text)}
@@ -419,7 +427,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 
 <dialog id="dlgName" aria-labelledby="nameTitle" style="width:min(380px,94vw)"><form method="dialog">
   <h2 id="nameTitle" style="font-size:19px">Rename</h2>
-  <input class="field" id="nameIn" aria-label="New name" maxlength="60">
+  <input class="field" id="nameIn" aria-label="New name" maxlength="120">
   <div class="foot"><span class="grow"></span><button class="plain" value="cancel" formnovalidate>Cancel</button><button class="primary" value="go">Save</button></div>
 </form></dialog>
 <div class="menu" id="ctx" role="menu" hidden></div>
@@ -473,7 +481,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
       <div class="two"><label>Recents shows<select id="sRecent"></select></label><label>Pinned names show<select id="sWords"></select></label></div>
       <fieldset><legend>Boxes to show</legend><div id="sBoxes" class="stack"></div></fieldset>
       <button type="button" class="plain" data-do="order">Reset the order of the boxes</button></section>
-    <section data-panel="setups"><h3>Setups</h3><p class="soft small">These are the choices in the list at the top of each chat.</p><div id="sSetups"></div><button type="button" class="primary" data-do="add">Add setup…</button></section>
+    <section data-panel="setups"><h3>Setups</h3><div id="sAccount"></div><p class="soft small">These are the choices in the list at the top of each chat.</p><div id="sSetups"></div><button type="button" class="primary" data-do="add">Add setup…</button></section>
     <section data-panel="usage"><h3>Usage and cost</h3><div id="sUsage" class="stack"></div></section>
     <section data-panel="side"><h3>Side chats</h3><p class="soft small">Type /btw and a question in any chat. It opens a small window that can see the chat, cannot use tools, and is thrown away when you close it.</p><div id="sSide" class="stack"></div></section>
     <section data-panel="keys"><h3>Shortcuts</h3><dl class="keys">

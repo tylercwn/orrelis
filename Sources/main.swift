@@ -406,6 +406,7 @@ final class LinkPane: NSView, WKNavigationDelegate, WKUIDelegate {
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSplitViewDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var web: WKWebView!
+    var signIn: Process?
     var terminals: [String: Terminal] = [:]
     var chats: [String: Chat] = [:]
     var ready = false, scanning = false
@@ -443,7 +444,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "cc")
-        web = WKWebView(frame: .zero, configuration: config)
+        let screen = DropWeb(frame: .zero, configuration: config)
+        watchDrops(screen)
+        web = screen
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground") // lets the frosted material show through
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 880), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -681,6 +684,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             chats.removeValue(forKey: tab)?.stop()
         case "chat": startChat(tab, m)
         case "say": say(tab, m)
+        case "pasted": attach(.general)
+        case "preview": if let path = m["path"] as? String { preview(path) }
+        case "finder": if let path = m["path"] as? String, path.hasPrefix("/") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        case "rename": rename(m["sid"] as? String ?? "", m["name"] as? String ?? "")
+        case "browsertab": showTab(m["id"] as? String ?? "", m["page"] as? String ?? "")
+        case "account": account()
+        case "signin": signInToClaude()
+        case "signinStop": cancelSignIn()
         case "interrupt": chats[tab]?.control(["subtype": "interrupt"])
         case "tune": tune(tab, m)
         case "info":
@@ -710,6 +721,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             call("App.setups(\(js(shown(list))))")
         case "remember": remember(m)
         #if SELFTEST
+        case "selftestDrop": pretendDrop(m)
         case "selftestKey": // a real command-key press, the same path as the keyboard
             if let key = m["key"] as? String, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
                                                                           context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 43) { NSApp.sendEvent(event) }
@@ -909,7 +921,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     func say(_ tab: String, _ m: [String: Any]) {
         guard let chat = chats[tab], let texts = m["texts"] as? [String], !texts.isEmpty else { return }
-        chat.send(["type": "user", "session_id": "", "parent_tool_use_id": NSNull(), "message": ["role": "user", "content": texts.map { ["type": "text", "text": $0] }]])
+        let pictures = (m["pictures"] as? [String] ?? []).prefix(20).compactMap(imageBlock)
+        chat.send(["type": "user", "session_id": "", "parent_tool_use_id": NSNull(), "message": ["role": "user", "content": pictures + texts.map { ["type": "text", "text": $0] }]])
         if let typed = texts.last, typed.hasPrefix("/") { note(typed, m, "slash") }
     }
 
@@ -983,6 +996,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         }
         #endif
         if pane != nil { hidePane() } // so the widened size is not what opens next time
+        signIn?.terminate()
         if open.isEmpty && talking.isEmpty { return .terminateNow }
         open.forEach { $0.stop() }
         talking.forEach { $0.stop() }

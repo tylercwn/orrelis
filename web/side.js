@@ -2,7 +2,9 @@
 const SIDE = Object.assign({ order: ['spaces', 'projects', 'setups', 'recent', 'pinned'], pinOrder: [], names: {}, recent: 5, words: 3, off: [], closed: [] }, store.get('sidebar', {}));
 const PINS = store.get('pinned', []);
 const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', recent: 'Recents', pinned: 'Pinned chats' };
-const PIN = '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M10 1l5 5-1.4.4-.8-.2-3 3 .2 3-1.3 1.3-3-3L2 14.7 1.3 14l4.2-3.7-3-3L3.8 6l3 .2 3-3-.2-.8z"/></svg>';
+const DOTS = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
+const GLOBE = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><circle cx="8" cy="8" r="2.5" fill="currentColor"/><path d="M8 5.5h5.8M5.8 9.3 3 4.4M10.2 9.3 7.3 14.3"/></svg>';
+const BROWSER = { chrome: 'the Claude Chrome extension', playwright: 'the Playwright extension' };
 let gripping = null;
 
 const saveSide = () => { store.set('sidebar', SIDE); drawNav(); };
@@ -12,6 +14,18 @@ function pinToggle(id) {
   const i = PINS.indexOf(id);
   if (i < 0) PINS.push(id); else PINS.splice(i, 1);
   store.set('pinned', PINS); drawNav(); App.repaint(); toast(i < 0 ? 'Pinned to the sidebar.' : 'Unpinned.');
+}
+/* renames the chat in Claude Code as well, so it has the same name everywhere */
+function renameChat(id) { const c = C[id]; if (c) askName(c.t, name => host({ op: 'rename', sid: c.sid, name })); }
+function chatMenu(id, button) {
+  const r = button.getBoundingClientRect();
+  popMenu([[isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)]], r.left, r.bottom + 4);
+}
+/* orange: Claude's Chrome extension; red: Playwright. A click brings that tab to the front. */
+function webIcon(c) {
+  if (!BROWSER[c.web]) return '';
+  const site = (c.page || '').replace(/^https?:\/\//, '').split('/')[0], say = `Using ${BROWSER[c.web]}${site ? ` on ${site}` : ''}. Click to go to the tab.`;
+  return `<button class="webb ${c.web}" data-web="${esc(c.id)}" aria-label="${esc(say)}" title="${esc(say)}">${GLOBE}</button>`;
 }
 /* pinned boxes are narrow, so a chat is known by the end of its name */
 const lastWords = (s, n) => { const w = s.split(/\s+/).filter(x => /[\p{L}\p{N}]/u.test(x)); return w.length > n ? '…' + w.slice(-n).join(' ') : s; };
@@ -23,9 +37,9 @@ function askRow(a) {
 const activeSid = () => { try { return App.activeSid(); } catch (e) { return ''; } };
 const openSids = () => { try { return new Set(App.tabs().filter(x => x.kind === 'chat').map(x => x.sid)); } catch (e) { return new Set(); } };
 function navChat(c, label, waiting) {
-  const pinned = isPinned(c.id), asks = waiting.filter(a => a.sid === c.sid).map(askRow).join('');
+  const asks = waiting.filter(a => a.sid === c.sid).map(askRow).join('');
   const on = activeSid() === c.sid, opened = on || openSids().has(c.sid);
-  const row = `<div class="navrow"><button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}<span class="grow clip">${esc(label)}</span></button><button class="pinb" data-pin="${esc(c.id)}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(c.t)}" title="${pinned ? 'Unpin' : 'Pin'}">${PIN}</button></div>`;
+  const row = `<div class="navrow">${webIcon(c)}<button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}<span class="grow clip">${esc(label)}</span></button><button class="moreb" data-more="${esc(c.id)}" aria-haspopup="menu" aria-label="Options for ${esc(c.t)}" title="Options">${DOTS}</button></div>`;
   return asks ? `<section class="navgroup" aria-label="${esc(c.t)} is waiting">${row}${asks}</section>` : row; /* the box shows which chat is asking */
 }
 const boxes = (level, list) => `<div class="boxes" data-level="${level}">${list.map(([key, name, html]) => `<div class="gap" data-key="${esc(key)}"><button class="grip" aria-label="Move ${esc(name)} up or down" title="Drag to move the box below">≡</button></div><section class="box" data-key="${esc(key)}">${html}</section>`).join('')}</div>`;
@@ -41,7 +55,7 @@ function drawRecent(waiting) {
 function drawPinned(waiting) {
   const groups = new Map();
   for (const id of PINS) if (C[id]) groups.set(C[id].f, [...(groups.get(C[id].f) || []), C[id]]);
-  if (!groups.size) return '<p class="soft small none2">Point at a chat and press its pin.</p>';
+  if (!groups.size) return '<p class="soft small none2">Press the three dots beside a chat, then Pin chat.</p>';
   const order = [...SIDE.pinOrder.filter(f => groups.has(f)), ...[...groups.keys()].filter(f => !SIDE.pinOrder.includes(f))];
   return boxes('pin', order.map(f => { const name = SIDE.names[f] || tail(f);
     return [f, name, `<h3 class="pname" title="${esc(f)}"><button type="button" class="fname clip" data-folder="${esc(f)}">${esc(name)}</button><button class="pencil" data-rename="${esc(f)}" aria-label="Rename ${esc(name)}">✎</button></h3>${groups.get(f).map(c => navChat(c, lastWords(c.t, SIDE.words), waiting)).join('')}`]; }));
@@ -150,11 +164,12 @@ addEventListener('pointerdown', e => { const input = $('#nav input.rename'); if 
 /* folder shortcuts open that folder's chat list; on the Chats and Commands screens the Spaces do too */
 $('#nav').addEventListener('click', e => {
   const spaces = S.view === 'term' || S.view === 'cmds' ? ',[data-space]' : '';
-  const b = e.target.closest('[data-open],[data-pin],[data-rename],[data-yes],[data-no],[data-goto],[data-project],[data-folder]' + spaces); if (!b) return;
+  const b = e.target.closest('[data-open],[data-more],[data-web],[data-rename],[data-yes],[data-no],[data-goto],[data-project],[data-folder]' + spaces); if (!b) return;
   e.stopPropagation();
   const d = b.dataset;
   if (d.open) resume(d.open);
-  else if (d.pin) pinToggle(d.pin);
+  else if (d.more) chatMenu(d.more, b);
+  else if (d.web) host({ op: 'browsertab', id: C[d.web].tab || '', page: C[d.web].page || '' });
   else if (d.rename !== undefined) startRename(b);
   else if (d.goto) App.show(d.goto);
   else if (d.project) openThing('P:' + P[d.project].name);

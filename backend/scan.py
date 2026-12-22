@@ -18,8 +18,12 @@ APP = Path(os.environ.get("CC_HOME") or Path.home() / "Library/Application Suppo
 CHATS = Path(os.environ.get("CC_PROJECTS") or Path.home() / ".claude/projects")
 ROUTER = Path(os.environ.get("CC_ROUTER") or Path.home() / ".claude-code-router/profiles")
 CMDS = APP / "chat-commands"
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 KINDS = {"e": {"Edit", "Write", "MultiEdit", "NotebookEdit"}, "r": {"Bash"}, "w": {"WebSearch", "WebFetch"}, "a": {"Agent", "Task", "Workflow"}}
+
+# the two ways a chat can drive Google Chrome, told apart by the names of the tools it calls
+BROWSERS = [("chrome", re.compile(r"mcp__claude-in-chrome__")), ("playwright", re.compile(r"mcp__(browser__browser_|\w*playwright\w*__)"))]
+BROWSER_DAYS = 1  # how long after its last browser step a chat still counts as using one
 
 # first match wins: [text in the folder path, project, group]. Editable afterwards in projects.json.
 DEFAULT_RULES = [
@@ -68,7 +72,21 @@ def save(path, value):
 
 def blank_state():
     return {"offset": 0, "mtime": 0, "cwd": None, "custom": None, "auto": None, "first": None, "count": 0, "born": None,
-            "last": None, "models": {}, "days": [], "does": "", "pending": [], "asks": 0, "end": "done", "ncmds": 0}
+            "last": None, "models": {}, "days": [], "does": "", "pending": [], "asks": 0, "end": "done", "ncmds": 0,
+            "web": "", "webcall": None, "webat": None, "tab": "", "page": ""}
+
+
+def browser_tab(state, content):
+    """Remember which tab a browser step says it used. Only the plain address is kept, without anything after ? or #."""
+    text = content if isinstance(content, str) else " ".join(b.get("text") or "" for b in content or [] if isinstance(b, dict))
+    if state["web"] == "chrome":
+        used = re.findall(r"Executed on tabId: (\d+)", text)
+        state["tab"] = used[-1] if used else state["tab"]
+        page = re.findall(r"tabId " + state["tab"] + r': ".*?" \("(https?://[^"?#\s]+)', text) if state["tab"] else []
+    else:
+        page = re.findall(r"Page URL: (https?://[^?#\s]+)", text)
+    if page:
+        state["page"] = redact(page[-1])[:500]
 
 
 def take(state, record):
@@ -96,6 +114,11 @@ def take(state, record):
         for block in blocks:
             if block.get("type") == "tool_use":
                 state["pending"].append(block.get("id"))
+                web = next((name for name, tools in BROWSERS if tools.match(block.get("name") or "")), None)
+                if web:
+                    if web != state["web"]:
+                        state["tab"] = state["page"] = ""
+                    state.update(web=web, webcall=block.get("id"), webat=stamp or state["webat"])
                 for letter, names in KINDS.items():
                     if block.get("name") in names and letter not in state["does"]:
                         state["does"] += letter
@@ -104,6 +127,8 @@ def take(state, record):
         return
     answered = {b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result"}
     state["pending"] = [p for p in state["pending"] if p not in answered]
+    if state["webcall"] in answered:
+        browser_tab(state, next(b.get("content") for b in blocks if b.get("tool_use_id") == state["webcall"]))
     if not answered and text and not text.startswith(("<", "[Request interrupted", "Caveat:")):
         state["asks"] += 1
         state["end"] = "cut"
@@ -240,6 +265,7 @@ def scan():
         shown = "~" + cwd[len(HOME):] if cwd == HOME or cwd.startswith(HOME + "/") else cwd
         rule = next((r for r in rules if r[0] in cwd), None)
         key = (rule[2], rule[1]) if rule else ("Other", Path(cwd).name.strip() or "Home")
+        browsing = bool(state["webat"]) and days_since(state["webat"], now) < BROWSER_DAYS
         groups.setdefault(key, []).append({
             "t": redact(title.strip())[:140], "d": days_since(state["last"], now), "n": state["count"],
             "m": max(state["models"], key=state["models"].get) if state["models"] else "",
@@ -247,6 +273,7 @@ def scan():
             "born": days_since(state["born"] or state["last"], now), "days": max(1, len(state["days"])), "asks": state["asks"],
             "does": state["does"], "end": "approval" if state["pending"] else state["end"],
             "k": sid, "sid": sid, "live": live.get(sid, ""), "only": only,
+            "web": state["web"] if browsing else "", "tab": state["tab"] if browsing else "", "page": state["page"] if browsing else "",
         })
     projects = [{"g": g, "p": p, "total": len(c), "chats": sorted(c, key=lambda r: r["d"])} for (g, p), c in groups.items()]
     projects.sort(key=lambda p: p["chats"][0]["d"])

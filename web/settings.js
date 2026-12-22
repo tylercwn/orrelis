@@ -8,6 +8,7 @@ const Settings = (() => {
   function show(panel) {
     dlg.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== panel);
     dlg.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === panel));
+    if (panel === 'setups') { paintAccount(); host({ op: 'account' }); }
   }
   function sub(which) {
     dlg.querySelectorAll('[data-subpanel]').forEach(s => s.hidden = s.dataset.subpanel !== which);
@@ -40,7 +41,21 @@ const Settings = (() => {
     $('#sTerm').value = p.termSize || 13;
     $('#sData').textContent = $('#status').textContent;
   }
-  function open(panel = 'appearance', which = 'look') { paint(); show(panel); sub(which); if (!dlg.open) dlg.showModal(); }
+  function open(panel = 'appearance', which = 'look', signIn = false) { paint(); show(panel); sub(which); if (!dlg.open) dlg.showModal(); if (signIn) host({ op: 'signin' }); }
+
+  /* ----- your Claude account: Claude Code does the signing in, in your browser; this only starts it and shows how it went ----- */
+  let who = null, waiting = false;
+  function paintAccount() {
+    const until = who?.loginExpiresAt ? new Date(who.loginExpiresAt) : null, plan = who?.subscriptionType ? ` · ${who.subscriptionType[0].toUpperCase()}${who.subscriptionType.slice(1)} plan` : '';
+    const state = waiting ? 'Finish signing in in your browser. This updates by itself.' : !who ? 'Checking…' : !who.found ? 'Claude Code was not found on this Mac.'
+      : !who.loggedIn ? 'Signed out' : `Signed in${plan}${until && !isNaN(until) ? ` · until ${until.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`;
+    const out = who && who.found && !who.loggedIn;
+    $('#sAccount').innerHTML = `<div class="srow"><div class="grow"><b>Claude account</b><span class="soft small" role="status">${esc(state)}</span></div>${waiting ? '<button type="button" class="plain" data-do="signinStop">Cancel</button>' : who?.found === false ? '' : `<button type="button" class="${out ? 'primary' : 'plain'}" data-do="signin">${out ? 'Sign in' : 'Sign in again'}</button>`}</div>`;
+  }
+  function account(facts) { who = facts; paintAccount(); }
+  function signingIn() { waiting = true; paintAccount(); }
+  /* true: signed in, false: it did not finish, null: you cancelled */
+  function signedIn(ok) { waiting = false; paintAccount(); if (ok) { App.signedIn(); toast('Signed in to Claude.'); } else if (ok === false) toast('The sign-in did not finish. Try again.'); }
 
   const setDefault = patch => { const all = store.get('defaults', {}); all[editing] = { ...all[editing], ...patch }; store.set('defaults', all); };
   const setPref = (key, value) => { store.set('prefs', { ...prefs(), [key]: value }); App.usageAgain(); };
@@ -48,6 +63,7 @@ const Settings = (() => {
     const b = e.target.closest('[data-go],[data-sub-go],[data-hide],[data-do]'); if (!b) return;
     const d = b.dataset;
     if (d.go) show(d.go);
+    else if (d.do === 'signin' || d.do === 'signinStop') host({ op: d.do });
     else if (d.subGo) sub(d.subGo);
     else if (d.hide) host({ op: 'hideSetup', id: d.hide, hidden: !setupOf(d.hide).hidden });
     else if (d.do === 'usual') { store.set('profile', editing); paintModel(); drawNav(); }
@@ -91,5 +107,5 @@ const Settings = (() => {
 
   $('#addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgSetup [data-do=command]').click(); } });
 
-  return { open, paint: () => { if (dlg.open) paint(); }, addSetup };
+  return { account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
 })();

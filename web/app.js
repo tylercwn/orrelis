@@ -122,19 +122,20 @@ const App = (() => {
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
   function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); marks(); }
-  function submit(t, text, accepted) {
+  function submit(t, text, accepted, pictures = []) {
     if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     const c = chatFor(t.sid);
-    if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted)]]);
-    if (!t.saved && !t.name) t.name = text.replace(/\s+/g, ' ').slice(0, 60);
+    if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures)]]);
+    if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
     ensure(t); accepted(); ran.add(t.sid);
     t.lastAt = Date.now(); t.quietTold = false;
     t.log.querySelector('.working')?.remove();
     ChatView.you(t, text); ChatView.busy(t, true); t.newest.jump();
     t.since = new Date().toISOString();
-    host({ op: 'say', tab: t.id, texts: [...t.pending, text], sid: t.sid, title: t.title }); t.pending = [];
+    /* Claude is shown pictures directly; models behind a router are told where they are and open them if they can */
+    host({ op: 'say', tab: t.id, texts: [...t.pending, text], pictures: setupOf(t.profile)?.family === 'claude' ? pictures : [], sid: t.sid, title: t.title }); t.pending = [];
     marks();
   }
   const interrupt = t => host({ op: 'interrupt', tab: t.id });
@@ -248,12 +249,12 @@ const App = (() => {
     ChatView.note(t, 'The chat is no longer running elsewhere, so you can carry on here.');
   }
   /* close the other place this chat is open, carrying anything typed there to the top of this box */
-  function closeOther(t, text, accepted) {
+  function closeOther(t, text, accepted, pictures) {
     const other = [...tabs.values()].find(x => x !== t && x.sid === t.sid);
     if (!other) return toast('This chat is running in iTerm or another window. Stop it there, then send here.');
     const typed = (other.box?.value || '').trim();
     if (typed) t.box.value = typed + (t.box.value ? '\n' + t.box.value : '');
-    shut(other.id, true); t.sure = true; submit(t, text, accepted);
+    shut(other.id, true); t.sure = true; submit(t, text, accepted, pictures);
   }
   /* a fork carries on from this chat as a separate chat with its own name */
   function fork(t) {
@@ -407,7 +408,7 @@ const App = (() => {
     let changed = false, added = false;
     for (const g of data) for (const raw of g.chats) {
       const id = 'c' + raw.k, old = C[id];
-      if (old) { if (['n', 't', 'live', 'end', 'x'].some(k => old[k] !== raw[k])) changed = true; Object.assign(old, raw, { id, pid: old.pid }); continue; }
+      if (old) { if (['n', 't', 'live', 'end', 'x', 'web', 'tab', 'page'].some(k => old[k] !== raw[k])) changed = true; Object.assign(old, raw, { id, pid: old.pid }); continue; }
       let p = projects.find(p => p.name === g.p && p.group === g.g);
       if (!p) { p = { id: 'p' + projects.length, name: g.p, group: g.g, about: ABOUT[g.p] || '', chats: [] }; projects.push(p); P[p.id] = p; if (!GROUPS.includes(g.g)) GROUPS.push(g.g); }
       const c = { ...raw, id, pid: p.id }; p.chats.push(c); C[id] = c; ALL.push(c); plant(c); changed = added = true;
@@ -431,6 +432,7 @@ const App = (() => {
     else if (d.tool === 'ran') commandsFor(t.sid);
     else if (d.tool === 'iterm') { if (t.saved === false) toast('Send a first message, then this chat can be opened in iTerm.'); else toITerm(t, t, false); }
     else if (d.tool === 'pin') { const c = chatFor(t.sid); if (c) deskPin(c.id); else toast('You can add it once it has its first reply.'); }
+    else if (d.tool === 'signin') Settings.open('setups', undefined, true);
     else if (d.tool === 'pinside') pinToggle('c' + t.sid);
     else if (d.tool === 'switch') swap(t);
     else if (d.tool === 'fork') fork(t);
@@ -471,6 +473,17 @@ const App = (() => {
 
   return {
     open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
+    /* files dropped or pasted: the Mac side sends where they are */
+    dropping(on) { $('#terms').classList.toggle('dropping', on && S.view === 'term'); },
+    attach(paths) { const t = tabs.get(active); if (S.view !== 'term' || t?.kind !== 'chat' || t.mirror) return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },
+    pasteText(text) { if (document.activeElement?.matches('textarea,input')) document.execCommand('insertText', false, text); },
+    renamed(sid, name) {
+      const c = chatFor(sid); if (c) c.t = name;
+      for (const t of tabs.values()) if (t.sid === sid) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
+      marks(); if (S.view !== 'term' && S.view !== 'cmds') render(); toast('Renamed, here and in Claude Code.');
+    },
+    /* a chat that started while signed out picks the new sign-in up with its next message */
+    signedIn() { for (const t of tabs.values()) if (t.kind === 'chat' && !t.busy && setupOf(t.profile)?.family === 'claude') halt(t); delete asked.claudeclaude; repaint(); },
     /* called by the Mac side for messages that came from the phone */
     remoteSayBySid(sid, text) {
       const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);

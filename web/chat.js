@@ -77,7 +77,29 @@ const ChatView = (() => {
   }
   const note = (t, text) => put(t, 'note', '', esc(text));
   const warn = (t, text) => put(t, 'warn', '', esc(text));
-  const you = (t, text) => put(t, 'you', 'You', md(text));
+  /* Files travel as a short list of their locations at the end of a message, so saved chats can show them again. */
+  const FILES = /(?:^|\n\n)\[Attached files\]\n((?:\/[^\n]+(?:\n|$))+)$/;
+  const PICTURE = /\.(png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$/i;
+  const withFiles = (text, files) => files.length ? `${text}${text ? '\n\n' : ''}[Attached files]\n${files.join('\n')}` : text;
+  const seen = new Map(); /* previews already fetched, by location */
+  const fileTile = (path, extra = '') => `<span class="file" data-file="${esc(path)}" title="${esc(path)}"><button type="button" data-finder="${esc(path)}" aria-label="Show ${esc(tail(path))} in Finder"><i class="ficon">${esc((path.match(/\.(\w{1,4})$/)?.[1] || 'file').toUpperCase())}</i><span class="clip">${esc(tail(path))}</span></button>${extra}</span>`;
+  function dress(tile, p) {
+    if (!p.there) { tile.classList.add('gone'); tile.title = 'Moved or deleted: ' + tile.dataset.file; return; }
+    if (p.folder) tile.querySelector('.ficon').textContent = 'Folder';
+    if (p.src && !tile.querySelector('img')) { const img = new Image(); img.alt = ''; img.src = p.src; tile.classList.add('pic'); tile.querySelector('.ficon').replaceWith(img); }
+  }
+  const fetchTiles = el => el.querySelectorAll('[data-file]').forEach(x => { const p = seen.get(x.dataset.file); if (p) dress(x, p); else host({ op: 'preview', path: x.dataset.file }); });
+  function preview(path, p) {
+    if (p.there) { seen.set(path, p); if (seen.size > 60) seen.delete(seen.keys().next().value); }
+    document.querySelectorAll('[data-file]').forEach(x => { if (x.dataset.file === path) dress(x, p); });
+  }
+  addEventListener('click', e => { const b = e.target.closest?.('[data-finder]'); if (b) host({ op: 'finder', path: b.dataset.finder }); });
+  function you(t, text) {
+    const files = (text.match(FILES)?.[1] || '').split('\n').filter(Boolean), words = files.length ? text.replace(FILES, '') : text;
+    const el = put(t, 'you', 'You', md(words) + (files.length ? `<div class="files">${files.map(f => fileTile(f)).join('')}</div>` : ''));
+    if (files.length) fetchTiles(el);
+    return el;
+  }
   function action(t, id, name, input) {
     if (name === 'AskUserQuestion') return t.uses.set(id, put(t, 'act', 'Claude asked you', (input.questions || []).map(q => esc(q.question)).join('<br>')));
     const bash = name === 'Bash';
@@ -100,10 +122,11 @@ const ChatView = (() => {
       return;
     }
     if (r.isCompactSummary) return note(t, 'Earlier conversation was summarised here.');
+    const listed = blocks.some(b => b.type === 'text' && FILES.test(b.text)); /* the pictures are drawn from their files */
     for (const b of blocks) {
       if (b.type === 'tool_result') { result(t, b.tool_use_id, b.content, b.is_error); continue; }
       if (r.isMeta) continue;
-      if (b.type === 'image') { you(t, '[picture]'); continue; }
+      if (b.type === 'image') { if (!listed) you(t, '[picture]'); continue; }
       if (b.type !== 'text') continue;
       const s = b.text.trim(), tag = name => s.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1];
       if (tag('command-name') !== undefined) you(t, `${tag('command-name')} ${tag('command-args') || ''}`.trim());
@@ -204,6 +227,8 @@ const ChatView = (() => {
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
       else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
       t.stream = null; t.said = false;
+      /* signed out: offer the way back in right here */
+      if (m.is_error && setupOf(t.profile)?.family === 'claude' && /\/login|not logged in|authentication_error|OAuth (session|token)|invalid authentication/i.test(String(m.result))) put(t, 'note', '', 'Claude has signed you out. <button class="primary" data-tool="signin">Sign in again</button>');
     }
   }
 
@@ -307,9 +332,15 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <div class="clog" tabindex="0"></div>
 <div class="cfoot"><div class="slash" hidden></div><div class="pop" hidden></div>
 <div class="composer"><div class="cbar"><div class="seg" role="group" aria-label="How much Claude asks first">${MODES.map(([v, n, help]) => `<button type="button" data-perm="${v}" title="${help}">${n}</button>`).join('')}</div><div class="usage"></div></div>
-<div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
+<div class="files" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
 <div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
-    t.log = t.el.querySelector('.clog'); t.box = t.el.querySelector('textarea'); t.newest = stick(t.log);
+    t.log = t.el.querySelector('.clog'); t.box = t.el.querySelector('textarea'); t.newest = stick(t.log); t.files = [];
+    const tray = t.el.querySelector('.composer .files');
+    const paintTray = () => { tray.hidden = !t.files.length; tray.innerHTML = t.files.map(f => fileTile(f, `<button type="button" class="unfile" data-drop="${esc(f)}" aria-label="Remove ${esc(tail(f))}">×</button>`)).join(''); fetchTiles(tray); };
+    t.addFiles = list => { t.files = [...new Set([...t.files, ...list])].slice(0, 20); paintTray(); t.box.focus(); };
+    tray.addEventListener('click', e => { const b = e.target.closest('[data-drop]'); if (b) { t.files = t.files.filter(f => f !== b.dataset.drop); paintTray(); t.box.focus(); } });
+    /* a copied file or screenshot: the Mac side looks at the clipboard, because a page is never told where a file is */
+    t.box.addEventListener('paste', e => { if (t.mirror || ![...(e.clipboardData?.types || [])].includes('Files')) return; e.preventDefault(); host({ op: 'pasted' }); });
     /* a mirror is a chat running in another window: it shows the transcript and catches up, but you type there */
     if (t.mirror) {
       t.box.readOnly = true; t.box.placeholder = 'This chat is running in another window. Type there; this copy catches up when you come back.';
@@ -328,9 +359,11 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     addEventListener('pagehide', keep);
     const clear = () => { t.box.value = ''; grow(); hint.hidden = true; t.box.classList.remove('bangmode'); keep(); };
     const go = () => {
-      const text = t.box.value.trim(); if (!text) return;
+      const text = t.box.value.trim(); if (!text && !t.files.length) return;
       if (/^\/btw(\s|$)/i.test(text)) { clear(); return App.side(t, text.slice(4).trim()); }
-      App.submit(t, text, clear);
+      if (text.startsWith('!')) return App.submit(t, text, clear);
+      const files = t.files;
+      App.submit(t, withFiles(text, files), () => { clear(); t.files = []; paintTray(); }, files.filter(f => PICTURE.test(f)));
     };
     t.box.addEventListener('input', () => {
       grow(); const v = t.box.value, m = v.match(/^\/([\w:-]*)$/), all = [BTW, ...store.get('commands', BUILTIN).filter(c => c[0] !== 'btw')];
@@ -393,5 +426,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   const settle = t => { const w = t.log.querySelector('.working'); if (w && w !== t.log.lastElementChild) t.log.append(w); };
   const repaintSetups = t => { const s = t.el.querySelector('[data-set=profile]'); if (s) s.innerHTML = setupOptions(t); };
 
-  return { mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { live(t, m); settle(t); }, MODES, EFFORTS };
+  return { preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { live(t, m); settle(t); }, MODES, EFFORTS };
 })();
