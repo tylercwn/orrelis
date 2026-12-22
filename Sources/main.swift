@@ -923,7 +923,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         guard let chat = chats[tab], let texts = m["texts"] as? [String], !texts.isEmpty else { return }
         let pictures = (m["pictures"] as? [String] ?? []).prefix(20).compactMap(imageBlock)
         chat.send(["type": "user", "session_id": "", "parent_tool_use_id": NSNull(), "message": ["role": "user", "content": pictures + texts.map { ["type": "text", "text": $0] }]])
-        if let typed = texts.last, typed.hasPrefix("/") { note(typed, m, "slash") }
+        if let typed = texts.last(where: { !$0.hasPrefix("<picture-note>") }), typed.hasPrefix("/") { note(typed, m, "slash") }
     }
 
     /// `!` in a chat: runs exactly what you typed, in that chat's folder, with your own shell.

@@ -122,11 +122,11 @@ const App = (() => {
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
   function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); marks(); }
-  function submit(t, text, accepted, pictures = []) {
+  function submit(t, text, accepted, pictures = [], visible = false) {
     if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     const c = chatFor(t.sid);
-    if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures)]]);
+    if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
     if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
     ensure(t); accepted(); ran.add(t.sid);
@@ -134,8 +134,9 @@ const App = (() => {
     t.log.querySelector('.working')?.remove();
     ChatView.you(t, text); ChatView.busy(t, true); t.newest.jump();
     t.since = new Date().toISOString();
-    /* Claude is shown pictures directly; models behind a router are told where they are and open them if they can */
-    host({ op: 'say', tab: t.id, texts: [...t.pending, text], pictures: setupOf(t.profile)?.family === 'claude' ? pictures : [], sid: t.sid, title: t.title }); t.pending = [];
+    /* a model that can see is shown the pictures; one that can't is asked not to open them, since many providers refuse the whole chat after that */
+    const unseen = pictures.length && !visible ? ['<picture-note>The model in use may not be able to view pictures. Do not open the attached pictures with the Read tool; you only have their names and locations. Say so if the request depends on seeing them.</picture-note>'] : [];
+    host({ op: 'say', tab: t.id, texts: [...t.pending, text, ...unseen], pictures: visible ? pictures : [], sid: t.sid, title: t.title }); t.pending = [];
     marks();
   }
   const interrupt = t => host({ op: 'interrupt', tab: t.id });
@@ -249,12 +250,12 @@ const App = (() => {
     ChatView.note(t, 'The chat is no longer running elsewhere, so you can carry on here.');
   }
   /* close the other place this chat is open, carrying anything typed there to the top of this box */
-  function closeOther(t, text, accepted, pictures) {
+  function closeOther(t, text, accepted, pictures, visible) {
     const other = [...tabs.values()].find(x => x !== t && x.sid === t.sid);
     if (!other) return toast('This chat is running in iTerm or another window. Stop it there, then send here.');
     const typed = (other.box?.value || '').trim();
     if (typed) t.box.value = typed + (t.box.value ? '\n' + t.box.value : '');
-    shut(other.id, true); t.sure = true; submit(t, text, accepted, pictures);
+    shut(other.id, true); t.sure = true; submit(t, text, accepted, pictures, visible);
   }
   /* a fork carries on from this chat as a separate chat with its own name */
   function fork(t) {
@@ -472,7 +473,7 @@ const App = (() => {
   requestAnimationFrame(() => requestAnimationFrame(restoreSession));
 
   return {
-    open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
+    ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
     /* files dropped or pasted: the Mac side sends where they are */
     dropping(on) { $('#terms').classList.toggle('dropping', on && S.view === 'term'); },
     attach(paths) { const t = tabs.get(active); if (S.view !== 'term' || t?.kind !== 'chat' || t.mirror) return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },

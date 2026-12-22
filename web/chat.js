@@ -267,6 +267,7 @@ const ChatView = (() => {
     chip.textContent = (model ? `${label} : ${shortModel(model)}` : label) + ' ▾';
     chip.title = model ? `${label} · ${model}` : label;
     q('[data-menu=effort]').textContent = `Effort: ${effortName(t.effort)}${t.ultracode && claude ? ' + Ultracode' : ''} ▾`;
+    t.paintBlind?.();
     q('.cost').textContent = App.costText(t);
     q('.usage').innerHTML = App.usageHtml(t);
   }
@@ -280,6 +281,23 @@ const ChatView = (() => {
   const stepText = p => { const v = perStep(p); return v < .001 ? '<$0.001' : '≈' + dollars(v); };
   const memory = n => !n ? '' : n >= 1e6 ? Math.round(n / 1e5) / 10 + 'M' : Math.round(n / 1000) + 'K';
   const tag = provider => provider === 'openrouter' ? '' : provider === 'openrouter-private' ? 'private' : provider;
+  /* can the model behind a chat see pictures? true, false, or null when nobody has published an answer */
+  const plainName = id => id.split('/').pop().replace(/\./g, '-').replace(/-\d{4}$/, '');
+  function sees(id) {
+    if (!id) return null;
+    const exact = priceOf(id); if (exact?.see !== undefined) return exact.see;
+    const twin = Object.entries(window.CC_PRICES?.models || {}).find(([k, m]) => m.see !== undefined && plainName(k) === plainName(id));
+    return twin ? twin[1].see : null;
+  }
+  function modelId(t) { const r = routerSetup(setupOf(t.profile)); return !r ? '' : t.model?.includes('/') ? t.model : r.models[t.model || 'default'] || ''; }
+  const canSee = t => setupOf(t.profile)?.family === 'claude' ? true : sees(modelId(t));
+  /* models that can, from the same provider so a private setup stays private: dearest, middle and cheapest */
+  function seers(t) {
+    const from = modelId(t).split('/')[0], known = new Map();
+    for (const id of ROUTER.providers.filter(p => p.name === from).flatMap(p => p.models.map(m => `${p.name}/${m}`))) if (sees(id) && !known.has(fullName(id))) known.set(fullName(id), id);
+    const cost = id => priceOf(id) ? perStep(priceOf(id)) : 0, list = [...known.values()].sort((a, b) => cost(b) - cost(a));
+    return [...new Set([list[0], list[list.length >> 1], list.at(-1)])].filter(Boolean).map(id => ({ id, name: fullName(id), price: priceOf(id) ? stepText(priceOf(id)) + ' a step' : '' }));
+  }
   const PLAN_USE = { opus: 'Uses more of your plan', sonnet: 'Middle use of your plan', haiku: 'Lightest on your plan', fable: 'Uses the most of your plan' };
   let order = 'maker';
   function slotCards(t, router) {
@@ -332,11 +350,18 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <div class="clog" tabindex="0"></div>
 <div class="cfoot"><div class="slash" hidden></div><div class="pop" hidden></div>
 <div class="composer"><div class="cbar"><div class="seg" role="group" aria-label="How much Claude asks first">${MODES.map(([v, n, help]) => `<button type="button" data-perm="${v}" title="${help}">${n}</button>`).join('')}</div><div class="usage"></div></div>
-<div class="files" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
+<div class="files" hidden></div><div class="blind small" role="status" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
 <div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
     t.log = t.el.querySelector('.clog'); t.box = t.el.querySelector('textarea'); t.newest = stick(t.log); t.files = [];
     const tray = t.el.querySelector('.composer .files');
-    const paintTray = () => { tray.hidden = !t.files.length; tray.innerHTML = t.files.map(f => fileTile(f, `<button type="button" class="unfile" data-drop="${esc(f)}" aria-label="Remove ${esc(tail(f))}">×</button>`)).join(''); fetchTiles(tray); };
+    const paintTray = () => { tray.hidden = !t.files.length; tray.innerHTML = t.files.map(f => fileTile(f, `<button type="button" class="unfile" data-drop="${esc(f)}" aria-label="Remove ${esc(tail(f))}">×</button>`)).join(''); fetchTiles(tray); t.paintBlind(); };
+    const blind = t.el.querySelector('.blind'), pictures = () => t.files.filter(f => PICTURE.test(f));
+    t.paintBlind = () => {
+      const can = pictures().length ? canSee(t) : true, name = can === true ? '' : fullName(modelId(t) || 'This model'); blind.hidden = can === true; if (can === true) return;
+      const list = seers(t);
+      blind.innerHTML = `<span>${can === false ? `<b>${esc(name)}</b> can’t see pictures.` : `It is not known whether <b>${esc(name)}</b> can see pictures.`} ${list.length ? 'These in the same setup can:' : 'Nothing else from this provider can. Your Claude plan can: change setup with the button below.'}</span>${list.map(m => `<button type="button" class="plain" data-see="${esc(m.id)}">${esc(m.name)}${m.price ? ` <i class="soft">${esc(m.price)}</i>` : ''}</button>`).join('')}`;
+    };
+    blind.addEventListener('click', e => { const b = e.target.closest('[data-see]'); if (b) { App.tune(t, { model: b.dataset.see }); t.box.focus(); } });
     t.addFiles = list => { t.files = [...new Set([...t.files, ...list])].slice(0, 20); paintTray(); t.box.focus(); };
     tray.addEventListener('click', e => { const b = e.target.closest('[data-drop]'); if (b) { t.files = t.files.filter(f => f !== b.dataset.drop); paintTray(); t.box.focus(); } });
     /* a copied file or screenshot: the Mac side looks at the clipboard, because a page is never told where a file is */
@@ -363,7 +388,10 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
       if (/^\/btw(\s|$)/i.test(text)) { clear(); return App.side(t, text.slice(4).trim()); }
       if (text.startsWith('!')) return App.submit(t, text, clear);
       const files = t.files;
-      App.submit(t, withFiles(text, files), () => { clear(); t.files = []; paintTray(); }, files.filter(f => PICTURE.test(f)));
+      const shots = pictures(), can = canSee(t), send = () => App.submit(t, withFiles(text, files), () => { clear(); t.files = []; paintTray(); }, shots, canSee(t) === true);
+      if (!shots.length || can !== false) return send();
+      const best = seers(t).slice(0, 2);
+      App.ask(`${fullName(modelId(t))} can’t see pictures`, 'Switch to a model that can, or send it anyway: it will only be told the name of the picture and where it is.', [...best.map(m => [`Use ${m.name}${m.price ? ` (${m.price})` : ''}`, () => { App.tune(t, { model: m.id }); send(); }]), ['Send anyway', send]]);
     };
     t.box.addEventListener('input', () => {
       grow(); const v = t.box.value, m = v.match(/^\/([\w:-]*)$/), all = [BTW, ...store.get('commands', BUILTIN).filter(c => c[0] !== 'btw')];

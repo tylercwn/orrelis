@@ -226,7 +226,9 @@ extension Controller {
         let file = support.appendingPathComponent("prices.json")
         if let saved = readJSON("prices.json") { call("Object.assign(window.CC_PRICES,\(js(saved)))") }
         let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
-        guard written.map({ -$0.timeIntervalSinceNow > 86_400 }) ?? true else { return }
+        // a list saved before the app noted which models can see pictures is fetched again
+        let complete = ((readJSON("prices.json") as? [String: Any])?["models"] as? [String: [String: Any]])?.values.contains { $0["see"] != nil } ?? false
+        guard !complete || written.map({ -$0.timeIntervalSinceNow > 86_400 }) ?? true else { return }
         let request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/models")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let data, data.count < 10_000_000,
@@ -236,6 +238,7 @@ extension Controller {
                 guard let id = item["id"] as? String, id.count < 200, let price = item["pricing"] as? [String: Any] else { continue }
                 guard let input = perMillion(price["prompt"]), let output = perMillion(price["completion"]) else { continue }
                 var row: [String: Any] = ["in": input, "out": output, "ctx": item["context_length"] as? Int ?? 0]
+                if let takes = (item["architecture"] as? [String: Any])?["input_modalities"] as? [String] { row["see"] = takes.contains("image") }
                 if let cached = perMillion(price["input_cache_read"]) { row["cache"] = cached }
                 models[id] = row
             }
