@@ -688,7 +688,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "pasted": attach(.general)
         case "preview": if let path = m["path"] as? String { preview(path) }
         case "finder": if let path = m["path"] as? String, path.hasPrefix("/") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-        case "rename": rename(m["sid"] as? String ?? "", m["name"] as? String ?? "")
+        case "rename":
+            if let chat = chats[tab], let sid = m["sid"] as? String { chat.sid = sid } // a fork has its own id once it starts
+            rename(m["sid"] as? String ?? "", m["name"] as? String ?? "")
         case "browsertab": showTab(m["id"] as? String ?? "", m["page"] as? String ?? "")
         case "account": account()
         case "signin": signInToClaude()
@@ -743,6 +745,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
                 let parsed = (try? JSONSerialization.jsonObject(with: result.out)) ?? ["items": [], "earlier": 0] as [String: Any]
                 DispatchQueue.main.async { self.call("App.history(\(js(tab)),\(js(parsed)))") }
             }
+        case "agents", "agent": readHelpers(op, tab, m)
+        case "live": shareLive(m)
+        case "peek": peek(tab, m["sid"] as? String ?? "")
         case "open": open(tab, m)
         case "iterm": openInITerm(m)
         case "save": save(m)

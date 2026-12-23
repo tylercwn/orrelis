@@ -145,7 +145,7 @@ input[type=radio],input[type=range]{accent-color:var(--accent)}
 .none{padding:56px 20px;text-align:center;color:var(--soft)}
 @media(max-width:1080px){.info{position:absolute;right:0;top:54px;bottom:0;z-index:5}.ws{grid-template-columns:1fr}.key{display:none}}
 @media(max-width:620px){.app{grid-template-columns:0 minmax(0,1fr) auto}.row,.ws .row{grid-template-columns:minmax(0,1fr) 84px}.row .hide{display:none}.switch button{padding:4px 9px}kbd{display:none}.two{grid-template-columns:1fr}.info{width:min(292px,90vw)}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::backdrop{transition:none!important;animation:none!important}}
 /* frosted glass: soft colour behind, translucent blurred surfaces on top */
 body{background:radial-gradient(40% 55% at 8% 18%,rgba(122,70,230,.38),transparent 70%),radial-gradient(38% 52% at 96% 12%,rgba(48,110,235,.30),transparent 70%),radial-gradient(46% 55% at 62% 104%,rgba(165,80,220,.26),transparent 70%),var(--void)}
 .side,.top,.info,.bar,.c2,#tip,#newSubject,#toast,dialog{-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
@@ -300,7 +300,23 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 #qsug .qf button[aria-pressed=true]{background:var(--lift);color:var(--text)}
 .moreb{opacity:0;width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
 .navrow:hover .moreb,.moreb:focus-visible{opacity:1}.moreb:hover{background:var(--lift);color:var(--text)}
-.webb{width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:#ff9f0a}.webb.playwright{color:#ff453a}.webb:hover{background:var(--lift)}.webb+.item{padding-left:4px}
+.webb{--c:#ff9f0a;position:relative;margin-left:-4px;cursor:pointer}.webb.playwright{--c:#ff453a}.webb::after{content:'';position:absolute;inset:-9px -5px}
+/* agents: a box each, above the message box and in the chat */
+.agents{display:flex;flex-wrap:wrap;gap:8px}.agents[hidden]{display:none}.cfoot>.agents{max-width:880px;margin:0 auto 9px;max-height:112px;overflow:auto}
+button.agent{display:flex;align-items:center;gap:10px;width:230px;max-width:100%;min-height:44px;padding:6px 12px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);text-align:left;color:var(--text);white-space:normal;transition:background .15s,border-color .15s}
+button.agent:hover{background:var(--lift)}button.agent.running{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.agent b,.agent .clip>.small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent b{font-size:13px;font-weight:600}
+.adot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:#7ee2a8}.running>.adot{background:var(--accent);animation:beat 1.3s ease-in-out infinite}.failed>.adot{background:#ff7a8c}.stopped>.adot{background:var(--soft)}
+#dlgAgent{background:rgba(24,23,37,.97)}#agentAbout{margin:3px 0 0}#agentAbout .adot{margin-right:7px}.msg.helper .who{color:var(--c-act)}.msg.helper button.agent{width:min(420px,100%)}
+#agentBody .clog{height:min(62vh,640px);border-radius:10px;background:rgba(0,0,0,.25)}#agentBody h3{font-size:13px;margin:10px 0 6px}
+.going>.msg:last-child:is(.shellcmd,.act):not(.over){animation:pulse 1.4s ease-in-out infinite}
+/* motion: short, and only when something opens, arrives or moves */
+@keyframes beat{50%{scale:.6;opacity:.5}}@keyframes rise{from{opacity:0;translate:0 10px;scale:.975}}@keyframes drop{from{opacity:0;translate:0 -6px}}@keyframes lift{from{opacity:0;translate:0 6px}}@keyframes fade{from{opacity:0}}
+dialog[open]{animation:rise .24s cubic-bezier(.2,.9,.3,1)}dialog[open]::backdrop{animation:fade .2s}
+.menu,.hmenu,#qsug,.linkmenu{animation:drop .15s ease-out}.pop,.slash{animation:lift .17s ease-out}.view{animation:fade .18s ease-out}
+.msg.fresh:not(.working){animation:lift .26s cubic-bezier(.2,.9,.3,1)}details[open]>pre{animation:drop .2s ease-out}
+.typing .body::after{content:'';display:inline-block;width:7px;height:1em;margin-left:3px;vertical-align:-2px;border-radius:2px;background:var(--accent);animation:pulse 1s ease-in-out infinite}
+.primary,.plain,.icon,.chipbtn{transition:scale .12s,background .15s}.primary:active,.plain:active,.icon:active,.chipbtn:active{scale:.96}
 .files{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-top:8px}.files[hidden]{display:none}.composer .files{margin:2px 0 6px}
 .file{position:relative;display:inline-flex;max-width:260px;border-radius:10px;background:rgba(255,255,255,.07);color:var(--text);font-size:12.5px;overflow:hidden}
 .file>button:first-child{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 10px 6px 6px;text-align:left}.file .ficon{font-style:normal;font-size:10px;font-weight:600;padding:8px 6px;border-radius:6px;background:rgba(255,255,255,.1);color:var(--soft)}
@@ -504,6 +520,10 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
   <div id="sideBody"></div>
   <div class="row3"><textarea id="sideBox" rows="1" placeholder="Ask something on the side" aria-label="Side question"></textarea><button type="button" class="primary" id="sideSend">Send</button></div>
 </form></dialog>
+<dialog id="dlgAgent" aria-labelledby="agentTitle" style="width:min(900px,94vw)"><form method="dialog">
+  <div class="headline" style="margin:0"><button type="button" class="plain" id="agentBack" hidden>Back</button><div class="grow"><h2 id="agentTitle" class="clip" style="font-size:19px"></h2><p id="agentAbout" class="soft small"></p></div><button class="plain" value="done">Close</button></div>
+  <div id="agentBody"></div>
+</form></dialog>
 <div id="toast" role="status" hidden></div>
 
 <script src="vendor/xterm.js"></script>
@@ -511,6 +531,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 <script src="prices.js"></script>
 <script src="ui.js"></script>
 <script src="chat.js"></script>
+<script src="agents.js"></script>
 <script src="app.js"></script>
 <script src="shortcuts.js"></script>
 <script src="status.js"></script>

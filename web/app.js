@@ -107,7 +107,7 @@ const App = (() => {
     const mirror = info.mirror ?? !!(c?.live && !ran.has(info.sid));
     const t = tab({ pending: [], proc: false, busy: false, saved: !info.fresh, limit: 300, total: 0, ...defaults(info.profile), ...info, mirror, mode: info.mode || startMode(info.profile, info.model) }, 'chat');
     ChatView.mount(t); draw(); usage(t);
-    const kept = mirror ? '' : store.get('drafts', {})[t.sid];
+    const kept = mirror || info.fork ? '' : store.get('drafts', {})[t.sid];
     if (info.draft || kept) { t.box.value = info.draft || kept; t.box.dispatchEvent(new Event('input')); }
     if (t.fresh) ChatView.note(t, info.draft ? 'Check the message below, then press Send.' : 'New chat. Type your first message below.');
     else { ChatView.note(t, 'Loading the chat…'); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); }
@@ -121,7 +121,7 @@ const App = (() => {
   }
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
-  function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); marks(); }
+  function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); Agents.settled(t); marks(); }
   function submit(t, text, accepted, pictures = [], visible = false) {
     if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
@@ -132,7 +132,8 @@ const App = (() => {
     ensure(t); accepted(); ran.add(t.sid);
     t.lastAt = Date.now(); t.quietTold = false;
     t.log.querySelector('.working')?.remove();
-    ChatView.you(t, text); ChatView.busy(t, true); t.newest.jump();
+    Agents.cleared(t);
+    t.moving = true; ChatView.you(t, text); t.moving = false; ChatView.busy(t, true); t.newest.jump();
     t.since = new Date().toISOString();
     /* a model that can see is shown the pictures; one that can't is asked not to open them, since many providers refuse the whole chat after that */
     const unseen = pictures.length && !visible ? ['<picture-note>The model in use may not be able to view pictures. Do not open the attached pictures with the Read tool; you only have their names and locations. Say so if the request depends on seeing them.</picture-note>'] : [];
@@ -141,17 +142,17 @@ const App = (() => {
   }
   const interrupt = t => host({ op: 'interrupt', tab: t.id });
 
-  /* a mirror is frozen while its window is in the background; back in front, it catches up from the chat's saved history */
+  /* a mirror shows the reply being written in the other window, and reloads the saved chat whenever that changes */
   function mirrorTick() {
-    if (!document.hasFocus()) return;
-    for (const t of tabs.values()) {
-      if (!t.mirror || t.id !== active || t.busy || !t.newest.on()) continue;
-      if (Date.now() < (t.next || 0)) continue;
-      t.next = Date.now() + 3000;
-      host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit });
-    }
+    const t = tabs.get(active);
+    if (!document.hidden && t?.mirror && t.newest.on()) host({ op: 'peek', tab: t.id, sid: t.sid });
   }
-  setInterval(mirrorTick, 1500);
+  function peeked(id, d) {
+    const t = tabs.get(id); if (!t?.mirror || !t.newest.on()) return;
+    if (d.stamp !== t.stamp && Date.now() > (t.next || 0)) { t.stamp = d.stamp; t.next = Date.now() + 1200; host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); }
+    ChatView.peeked(t, d);
+  }
+  setInterval(mirrorTick, 500);
   addEventListener('focus', () => { for (const t of tabs.values()) if (t.mirror) t.next = 0; mirrorTick(); });
 
   /* what the phone page needs to draw its setup, model and effort buttons; sent only when it changes */
@@ -162,14 +163,14 @@ const App = (() => {
         const slots = ChatView.choices({ profile: p.id })[0]?.[1] || [];
         return { id: p.id, name: p.name, family: p.family, router: !!routerSetup(p), slots: slots.map(([value, name, detail]) => [value, detail && name.endsWith('slot') ? `${name}: ${detail}` : name]) };
       });
-      const providers = ROUTER.providers.map(p => ({ name: p.name, models: p.models.map(m => [`${p.name}/${m}`, nice(m.split('/').pop())]) }));
+      const providers = ROUTER.providers.map(p => ({ name: p.name, models: p.models.map(m => [`${p.name}/${m}`, nice(m.split('/').pop()), ChatView.priceText(`${p.name}/${m}`)]) }));
       const chats = {};
       for (const t of tabs.values()) {
         if (t.kind !== 'chat' || t.side || !t.sid) continue;
         const c = ChatView.chipOf(t);
-        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror };
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode };
       }
-      const data = { setups, providers, efforts: ChatView.EFFORTS, chats };
+      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats };
       const text = JSON.stringify(data);
       if (text === remoteSent) return;
       remoteSent = text;
@@ -235,7 +236,7 @@ const App = (() => {
     const c = C[chatId]; if (!c) return;
     if (c.x) return toast(MISSING);
     const where = o.where || 'app', profile = resumeProfile(c, o.profile);
-    const mine = [...tabs.values()].find(t => t.sid === c.sid);
+    const mine = [...tabs.values()].find(t => t.sid === c.sid && !t.fork); /* an unsent fork still carries the original's id */
     if (where === 'app') { if (mine) return show(mine.id); return talk({ title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile, only: c.only, n: c.n }); }
     toITerm({ sid: c.sid, cwd: c.cwd, title: c.t, profile }, mine, o.sure);
   }
@@ -260,10 +261,17 @@ const App = (() => {
   /* a fork carries on from this chat as a separate chat with its own name */
   function fork(t) {
     if (!t.saved) return toast('Send a first message, then you can fork this chat.');
-    askName(t.title, name => {
-      talk({ title: name, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, fork: true, saved: true, n: t.n });
+    askName(`${t.title} (fork)`, name => {
+      talk({ title: name, forkName: name, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, only: t.only, fork: true, saved: true, n: t.n });
       toast('Forked. Your first message starts a separate chat from here.');
-    });
+    }, 'Name the fork', 'Fork');
+  }
+  /* the same from the sidebar, whether or not the chat is open */
+  function forkFrom(chatId) {
+    const c = C[chatId]; if (!c) return;
+    if (c.x) return toast(MISSING);
+    const mine = [...tabs.values()].find(t => t.kind === 'chat' && t.sid === c.sid && !t.fork);
+    fork(mine || { saved: true, title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile: resumeProfile(c), only: c.only, n: c.n });
   }
   function toITerm(t, mine, sure) {
     if (t.mirror) return toast('This chat is running in another window. Open it in iTerm from there.');
@@ -416,7 +424,7 @@ const App = (() => {
     }
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
-    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
+    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && S.view === 'term') usage(t);
     if (added) rebuild(); else if (changed) sum(ROOT);
@@ -456,7 +464,7 @@ const App = (() => {
   function saveSession() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved }));
+      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved, fork: !!x.fork, forkName: x.forkName }));
       store.set('session', { view: S.view, tabs: list, active: tabs.get(active)?.sid || '' });
     }, 300);
   }
@@ -464,7 +472,7 @@ const App = (() => {
     const s = store.get('session', null); if (!s) return;
     for (const x of s.tabs || []) {
       const c = chatFor(x.sid); if (!c || c.x) continue;
-      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false });
+      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false, fork: x.fork, forkName: x.forkName });
     }
     const back = s.view === 'term' ? (tabs.size ? 'term' : 'graph') : s.view || 'graph';
     if (back === 'term') { const t = [...tabs.values()].find(x => x.sid === s.active) || [...tabs.values()].pop(); if (t) show(t.id); }
@@ -480,13 +488,29 @@ const App = (() => {
     pasteText(text) { if (document.activeElement?.matches('textarea,input')) document.execCommand('insertText', false, text); },
     renamed(sid, name) {
       const c = chatFor(sid); if (c) c.t = name;
-      for (const t of tabs.values()) if (t.sid === sid) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
+      for (const t of tabs.values()) if (t.sid === sid && !t.fork) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
       marks(); if (S.view !== 'term' && S.view !== 'cmds') render(); toast('Renamed, here and in Claude Code.');
     },
     /* a chat that started while signed out picks the new sign-in up with its next message */
     signedIn() { for (const t of tabs.values()) if (t.kind === 'chat' && !t.busy && setupOf(t.profile)?.family === 'claude') halt(t); delete asked.claudeclaude; repaint(); },
     /* called by the Mac side for messages that came from the phone */
+    /* opens a chat for the phone behind whatever the Mac is showing */
+    remoteOpen(sid) {
+      const find = () => [...tabs.values()].find(x => x.sid === sid), old = find(), c = chatFor(sid);
+      if (old) return old.kind === 'chat' ? old.mirror ? 'mirror' : 'ok' : 'terminal';
+      if (!c) return 'closed';
+      if (c.x) return 'moved';
+      const [was, screen] = [active, S.view];
+      open(c.id);
+      if (tabs.has(was)) { active = was; draw(); }
+      if (screen !== 'term') setView(screen);
+      publishRemote();
+      return find()?.mirror ? 'mirror' : 'ok';
+    },
+    remoteStop(sid) { const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid); if (!t) return 'closed'; if (t.mirror) return 'mirror'; interrupt(t); return 'ok'; },
     remoteSayBySid(sid, text) {
+      if (/^\/btw(\s|$)/i.test(text)) return 'btw';
+      const opened = this.remoteOpen(sid); if (opened !== 'ok') return opened;
       const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
       if (!t) return 'closed';
       if (t.mirror) return 'mirror';
@@ -496,6 +520,7 @@ const App = (() => {
     },
     /* the phone's setup, model and effort buttons: only values this chat's own pop-up offers are accepted */
     remoteTune(sid, patch) {
+      const opened = this.remoteOpen(sid); if (opened !== 'ok') return opened;
       const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
       if (!t) return 'closed';
       if (t.mirror) return 'mirror';
@@ -513,6 +538,14 @@ const App = (() => {
         if (!ChatView.EFFORTS.some(e => e[0] === patch.effort)) return 'bad';
         tune(t, { effort: patch.effort });
       }
+      if (patch.mode !== undefined) {
+        if (!ChatView.MODES.some(m => m[0] === patch.mode)) return 'bad';
+        setMode(t, patch.mode); ChatView.paint(t);
+      }
+      if (patch.ultracode !== undefined) {
+        if (setupOf(t.profile)?.family !== 'claude') return 'bad';
+        tune(t, { ultracode: patch.ultracode === 'true' });
+      }
       publishRemote();
       return 'ok';
     },
@@ -523,7 +556,7 @@ const App = (() => {
       submit(t, text, () => {});
       return true;
     },
-    side: openSide,
+    side: openSide, forkFrom, peeked, active: () => active,
     asking: askingList,
     answer(id, request, v) {
       const t = tabs.get(id); if (!t) return;
@@ -553,7 +586,7 @@ const App = (() => {
       const t = tabs.get(id); if (!t || t.kind !== 'chat') return;
       t.lastAt = Date.now(); t.quietTold = false; /* any word from Claude ends a quiet spell */
       /* a copy gets its own id; follow it */
-      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { t.sid = m.session_id; ran.add(t.sid); t.fork = false; t.only = storeOf(setupOf(t.profile)); }
+      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { t.sid = m.session_id; ran.add(t.sid); t.fork = false; if (t.forkName) { host({ op: 'rename', tab: t.id, sid: t.sid, name: t.forkName }); t.forkName = ''; } t.only = storeOf(setupOf(t.profile)); }
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
       if (m.type === 'result') { ChatView.busy(t, false); tally(t, m); }
       ChatView.live(t, m);
@@ -569,7 +602,7 @@ const App = (() => {
       if (side?.id === id) { side.proc = false; ChatView.busy(side, false); if (code || why) ChatView.note(side, `It closed unexpectedly. ${why || ''}`); return; }
       const t = tabs.get(id); if (!t) return;
       if (t.kind === 'term') { t.done = true; t.term.write(`\r\n\x1b[2m[This chat has closed${code ? `, code ${code}` : ''}]\x1b[0m\r\n`); }
-      else { if (!t.proc) return; t.proc = false; t.asks.clear(); ChatView.busy(t, false); if (code || why) ChatView.note(t, `Claude closed unexpectedly. ${why || ''} Your next message starts it again.`); }
+      else { if (!t.proc) return; t.proc = false; t.asks.clear(); ChatView.busy(t, false); Agents.settled(t); if (code || why) ChatView.note(t, `Claude closed unexpectedly. ${why || ''} Your next message starts it again.`); }
       if (S.view === 'term') marks(); else { badge(); drawNav(); }
     },
     failed(id, message) {

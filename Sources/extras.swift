@@ -326,7 +326,10 @@ extension Controller {
                     try? outData.write(to: out.appendingPathComponent(id + ".json"), options: .atomic)
                 }
             }
-            guard !text.isEmpty || m["tune"] as? Bool == true else { answer(false, "Nothing to send."); continue }
+            // left over from when the app was closed: never act on it later by surprise
+            if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 60 { answer(false, "The Mac app was closed, so this was not sent."); continue }
+            let quiet = ["tune", "open", "stop"].contains { m[$0] as? Bool == true }
+            guard !text.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
                 guard let folder = m["folder"] as? String, folder.hasPrefix("/") else { answer(false, "No folder was given."); continue }
                 web.callAsyncJavaScript("return App.remoteNew(folder, profile, text)",
@@ -338,12 +341,22 @@ extension Controller {
                 continue
             }
             guard let sid = m["sid"] as? String else { answer(false, "No chat was given."); continue }
-            let why = ["closed": "That chat is not open on the Mac. Open it there first.",
+            let why = ["closed": "The Mac could not find that chat.",
+                       "moved": "That chat's folder has moved or been deleted, so it can only be read.",
+                       "terminal": "That chat is open in the terminal view on the Mac. Switch it to the chat view there.",
+                       "btw": "Side questions only work on the Mac.",
                        "mirror": "That chat is running in another window. Use that window.",
                        "busy": "Claude is still working in that chat. Try again when it stops.",
                        "bad": "The Mac does not offer that choice for this chat."]
+            if let what = ["open": "remoteOpen", "stop": "remoteStop"].first(where: { m[$0.key] as? Bool == true })?.value {
+                web.callAsyncJavaScript("return App.\(what)(sid)", arguments: ["sid": sid], in: nil, in: .page) { result in
+                    let code = (try? result.get()) as? String ?? "closed"
+                    answer(code == "ok", why[code] ?? "")
+                }
+                continue
+            }
             if m["tune"] as? Bool == true {
-                let patch = ["profile", "model", "effort"].reduce(into: [String: Any]()) { if let v = m[$1] as? String { $0[$1] = v } }
+                let patch = ["profile", "model", "effort", "mode", "ultracode"].reduce(into: [String: Any]()) { if let v = m[$1] as? String { $0[$1] = v } }
                 web.callAsyncJavaScript("return App.remoteTune(sid, patch)", arguments: ["sid": sid, "patch": patch], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", code == "ok" ? "Changed." : why[code] ?? "That did not work.")
@@ -366,5 +379,42 @@ extension Controller {
         task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         task.arguments = ["-n", Bundle.main.bundlePath, "--args", "--window", String(next)]
         try? task.run()
+    }
+}
+
+// MARK: - helper agents, and replies shown live in a second window
+
+extension Controller {
+    /// What a chat's helper agents have done, read from Claude Code's own record of them.
+    func readHelpers(_ op: String, _ tab: String, _ m: [String: Any]) {
+        let sid = m["sid"] as? String ?? "", key = m["key"] as? String ?? "", from = m["from"] as? Int ?? 0
+        guard isUUID(sid), !key.hasPrefix("-") else { return }
+        let args = op == "agents" ? ["agents", "--sid", sid] : ["agent", "--sid", sid, "--key", key, "--from", String(max(0, from))]
+        DispatchQueue.global(qos: .userInitiated).async {
+            let parsed = (try? JSONSerialization.jsonObject(with: scanner(args).out)) ?? ["agents": [], "missing": true] as [String: Any]
+            DispatchQueue.main.async { self.call(op == "agents" ? "Agents.listed(\(js(tab)),\(js(parsed)))" : "Agents.shown(\(js(key)),\(js(parsed)))") }
+        }
+    }
+
+    private func liveFile(_ sid: String) -> URL { support.appendingPathComponent("live/\(sid).json") }
+
+    /// While another window of Orrelis is open, the reply being written is kept in a private file that window can read. It goes when the reply ends.
+    func shareLive(_ m: [String: Any]) {
+        guard let sid = m["sid"] as? String, isUUID(sid) else { return }
+        let file = liveFile(sid), others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").count > 1
+        guard others, m["done"] as? Bool != true else { try? FileManager.default.removeItem(at: file); return }
+        let folder = file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? Data(js(["text": m["text"] as? String ?? "", "status": m["status"] as? String ?? ""]).utf8).write(to: file, options: .atomic)
+    }
+
+    /// For a read-only copy: the reply being written elsewhere, and when the chat's own file last changed.
+    func peek(_ tab: String, _ sid: String) {
+        guard isUUID(sid) else { return }
+        func changed(_ path: String) -> Double { ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0 }
+        let live = liveFile(sid), fresh = Date().timeIntervalSince1970 - changed(live.path) < 60
+        var out = (fresh ? (try? Data(contentsOf: live)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } : nil) ?? [:]
+        out["stamp"] = chatFile(sid).map { changed($0.path) } ?? 0
+        call("App.peeked(\(js(tab)),\(js(out)))")
     }
 }

@@ -19,8 +19,10 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 - **Model setups:** use your Claude plan, or any setup from [Claude Code Router](https://github.com/musistudio/claude-code-router), with model, effort and permission mode per chat. Prices come from OpenRouter's public list.
 - **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
 - **Photos and files:** drag them into a chat or paste them. They stay where they are on your Mac and show up in the conversation. A pasted screenshot has no file of its own, so it is kept in the app's `Pasted pictures` folder. If the model you picked can't see pictures, the app says so before you send and suggests ones in the same setup that can.
-- **Pin and rename** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
-- **See who is using Chrome:** an orange icon marks a chat that used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
+- **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
+- **Replies appear as they are written**, including in a second window showing the same chat.
+- **Pin, rename and fork** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
+- **See who is using Chrome:** an orange dot beside a chat's own dot means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
 - **Sign back in to Claude** from Settings, Setups, without a terminal.
 - **Drafts are kept:** unsent text stays in its box when you quit, and the app reopens where you left it.
 - **Several windows** (the button at the top of the sidebar, or the Dock menu), forks, side questions with `/btw`, a websites panel and more.
@@ -99,8 +101,8 @@ Open Orrelis once, then:
 The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
 
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
-- What the phone can do: tap the **Orrelis logo** for the sidebar (every chat, searchable), read any chat, **Allow** or **Deny** waiting requests, and type a message into a chat that is open on the Mac. Above the text box are three buttons, **setup**, **model** and **effort**, that change what that chat uses from its next message. Starting a new chat is limited to folders you already use.
-- Controls and replies work in chats that are open in the Mac app. Others show a note saying so. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
+- What the phone can do: tap the **menu button** for every chat, searchable, and the **Orrelis logo** to go home. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. Starting a new chat is limited to folders you already use.
+- Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
 - The server restarts itself when `remote.py` changes, so updating the files is enough.
 - What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.

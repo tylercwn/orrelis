@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -329,6 +330,71 @@ def history(sid, limit=300):
     return {"items": [clipped(i) for i in items[-limit:]], "earlier": max(0, len(items) - limit)}
 
 
+def helper_facts(meta_file, full=False):
+    """One helper agent: who it is, whether it has finished, and (when asked, or still going) what it is doing."""
+    try:
+        meta = json.loads(meta_file.read_text())
+        log = meta_file.with_name(meta_file.name.replace(".meta.json", ".jsonl"))
+        age = time.time() - log.stat().st_mtime
+    except (OSError, ValueError):
+        return None, None
+    run = next((part for part in meta_file.parts if part.startswith("wf_")), "")
+    facts = {"id": meta_file.name[len("agent-"):-len(".meta.json")], "use": meta.get("toolUseId") or "", "run": run,
+             "type": meta.get("agentType") or "", "desc": redact(str(meta.get("description") or "")), "model": meta.get("model") or "",
+             "phase": meta.get("workflowPhase") or "", "state": "done" if meta.get("finished") else "running" if age < 600 else "stopped"}
+    if full or facts["state"] == "running":
+        steps, last, first, end = 0, "", "", ""
+        for line in log.open(errors="replace"):
+            if '"timestamp"' not in line and '"tool_use"' not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if record.get("type") not in ("user", "assistant"):
+                continue
+            first, end = first or record.get("timestamp") or "", record.get("timestamp") or end
+            content = (record.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    steps += 1
+                    words = [v for v in (block.get("input") or {}).values() if isinstance(v, str)]
+                    last = f"{block.get('name', '')}: {words[0] if words else ''}"
+        facts.update(steps=steps, last=redact(last)[:160], started=first, ended=end)
+    return facts, log
+
+
+def helpers(sid):
+    """Every helper agent a chat has started."""
+    found = [m for root, _ in stores() for m in root.glob(f"*/{sid}/subagents/**/agent-*.meta.json")]
+    return {"agents": [f for f in (helper_facts(m)[0] for m in found) if f]}
+
+
+def helper(sid, key, start):
+    """One helper agent's own messages from number `start`, found by its id or by the step that started it."""
+    for pattern in (f"*/{sid}/subagents/**/agent-*.meta.json", "*/*/subagents/**/agent-*.meta.json"):  # a forked chat's helpers stay with the original
+        for meta_file in (m for root, _ in stores() for m in root.glob(pattern)):
+            try:
+                if meta_file.name != f"agent-{key}.meta.json" and json.loads(meta_file.read_text()).get("toolUseId") != key:
+                    continue
+            except (OSError, ValueError):
+                continue
+            facts, log = helper_facts(meta_file, True)
+            if not facts:
+                continue
+            items = []
+            for line in log.open(errors="replace"):
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue  # the last line may still be being written
+                if record.get("type") in ("user", "assistant"):
+                    items.append({"type": record["type"], "content": (record.get("message") or {}).get("content"), "isMeta": bool(record.get("isMeta"))})
+            begin = max(start, len(items) - 400) if start == 0 else start
+            return {**facts, "from": begin, "total": len(items), "items": [clipped(i) for i in items[begin:]]}
+    return {"missing": True}
+
+
 def main(argv):
     APP.mkdir(parents=True, exist_ok=True)
     if argv[:1] == ["commands"]:
@@ -341,6 +407,13 @@ def main(argv):
         options = dict(zip(argv[1::2], argv[2::2]))
         sid = options.get("--sid", "")
         result = history(sid, int(options.get("--limit", "300"))) if re.fullmatch(r"[0-9a-fA-F-]{36}", sid) else {"items": [], "earlier": 0}
+    elif argv[:1] in (["agents"], ["agent"]):
+        options = dict(zip(argv[1::2], argv[2::2]))
+        sid = options.get("--sid", "")
+        if not re.fullmatch(r"[0-9a-fA-F-]{36}", sid):
+            result = {"agents": [], "missing": True}
+        else:
+            result = helpers(sid) if argv[0] == "agents" else helper(sid, options.get("--key", ""), int(options.get("--from", "0")))
     else:
         result = scan()
     json.dump(result, sys.stdout, ensure_ascii=False)

@@ -88,6 +88,22 @@ class Reading(unittest.TestCase):
         self.assertNotIn("000000000000", json.dumps(recent))
 
 
+class Helpers(unittest.TestCase):
+    """What a helper agent did is found by the step that started it, and read on from where the reader stopped."""
+
+    def test_reads_one_agent(self):
+        folder = TMP / "chats/-demo" / SID / "subagents"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "agent-abc1.meta.json").write_text(json.dumps({"agentType": "Explore", "description": "Look around", "toolUseId": "use1", "finished": True}))
+        (folder / "agent-abc1.jsonl").write_text(line("user", "Look at sk-or-v1-000000000000000000000000") + bash(1, "ls") + '{"half": "a line')
+        self.assertEqual([(a["use"], a["state"]) for a in scan.helpers(SID)["agents"]], [("use1", "done")])
+        whole = scan.helper(SID, "use1", 0)
+        self.assertEqual((whole["steps"], whole["last"], whole["total"], len(whole["items"])), (1, "Bash: ls", 2, 2))
+        self.assertNotIn("000000000000", json.dumps(whole))
+        self.assertEqual(len(scan.helper(SID, "abc1", 1)["items"]), 1)
+        self.assertTrue(scan.helper(SID, "../nothing", 0)["missing"])
+
+
 class Browsers(unittest.TestCase):
     """Which browser a chat is using, and the tab, come from its latest browser step."""
 

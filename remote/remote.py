@@ -81,8 +81,10 @@ def put(folder, body):
     target = SUPPORT / folder
     target.mkdir(parents=True, exist_ok=True)
     path = target / (uuid.uuid4().hex + ".json")
-    path.write_text(json.dumps(body))
-    path.chmod(0o600)
+    part = path.with_suffix(".part")  # renamed when complete, so the app never picks up half a message
+    part.write_text(json.dumps(dict(body, id=path.stem)))  # the app answers under this id
+    part.chmod(0o600)
+    os.replace(part, path)
     return path.stem
 
 
@@ -165,26 +167,31 @@ class Handler(BaseHTTPRequestHandler):
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             if not text.strip() or not sid:
                 return self.send(400, {"error": "empty"})
-            return self.send(200, {"id": put("inbox", {"id": uuid.uuid4().hex, "sid": sid, "text": text, "at": time.time()})})
+            return self.send(200, {"id": put("inbox", {"sid": sid, "text": text, "at": time.time()})})
         if self.path == "/api/new":
             text = str(body.get("text", ""))[:8000]
             folder = str(body.get("folder", ""))
             profile = re.sub(r"[^\w.-]", "", str(body.get("profile", "")))
             if not text.strip() or not folder.startswith("/"):
                 return self.send(400, {"error": "empty"})
-            return self.send(200, {"id": put("inbox", {"id": uuid.uuid4().hex, "new": True, "folder": folder,
+            return self.send(200, {"id": put("inbox", {"new": True, "folder": folder,
                                                        "profile": profile, "text": text, "at": time.time()})})
         if self.path == "/api/tune":
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
-            patch = {k: str(body[k])[:200] for k in ("profile", "model", "effort") if k in body}
+            patch = {k: str(body[k])[:200] for k in ("profile", "model", "effort", "mode", "ultracode") if k in body}
             if not sid or not patch:
                 return self.send(400, {"error": "empty"})
-            return self.send(200, {"id": put("inbox", {"id": uuid.uuid4().hex, "tune": True, "sid": sid, **patch, "at": time.time()})})
+            return self.send(200, {"id": put("inbox", {"tune": True, "sid": sid, **patch, "at": time.time()})})
+        if self.path in ("/api/open", "/api/stop"):
+            sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
+            if not sid:
+                return self.send(400, {"error": "sid"})
+            return self.send(200, {"id": put("inbox", {self.path[5:]: True, "sid": sid, "at": time.time()})})
         if self.path == "/api/answer":
             v = body.get("v")
             if v not in ("allow", "deny") or not body.get("tab") or not body.get("request"):
                 return self.send(400, {"error": "bad answer"})
-            put("decisions", {"id": uuid.uuid4().hex, "tab": body["tab"], "request": body["request"], "v": v})
+            put("decisions", {"tab": body["tab"], "request": body["request"], "v": v})
             return self.send(200, {"ok": True})
         return self.send(404, {"error": "not found"})
 

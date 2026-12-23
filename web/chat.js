@@ -72,6 +72,7 @@ const ChatView = (() => {
   function put(t, cls, who, html, before) {
     const el = document.createElement('div'); el.className = 'msg ' + cls;
     el.innerHTML = (who ? `<div class="who">${who}</div>` : '') + `<div class="body">${html}</div>`;
+    if (t.moving) el.classList.add('fresh');
     t.log.insertBefore(el, before || null);
     return el;
   }
@@ -96,19 +97,23 @@ const ChatView = (() => {
   addEventListener('click', e => { const b = e.target.closest?.('[data-finder]'); if (b) host({ op: 'finder', path: b.dataset.finder }); });
   function you(t, text) {
     const files = (text.match(FILES)?.[1] || '').split('\n').filter(Boolean), words = files.length ? text.replace(FILES, '') : text;
-    const el = put(t, 'you', 'You', md(words) + (files.length ? `<div class="files">${files.map(f => fileTile(f)).join('')}</div>` : ''));
+    const el = put(t, 'you', t.youName || 'You', md(words) + (files.length ? `<div class="files">${files.map(f => fileTile(f)).join('')}</div>` : ''));
     if (files.length) fetchTiles(el);
     return el;
   }
   function action(t, id, name, input) {
     if (name === 'AskUserQuestion') return t.uses.set(id, put(t, 'act', 'Claude asked you', (input.questions || []).map(q => esc(q.question)).join('<br>')));
+    if (Agents.isAgent(name)) return t.uses.set(id, Agents.started(t, id, name, input));
     const bash = name === 'Bash';
     const el = put(t, bash ? 'shellcmd' : 'act', bash ? `Command${input.description ? ` <span class="soft">${esc(input.description)}</span>` : ''}` : esc(name.replace(/^mcp__/, '').replace(/__/g, ' · ')),
       bash ? `<code class="run">$ ${esc(short(input.command))}</code>` : esc(short(brief(input))));
     t.uses.set(id, el);
   }
   function result(t, id, content, failed) {
-    const el = t.uses.get(id), text = short(flat(content)).trim(); if (!el || !text) return;
+    const el = t.uses.get(id), text = short(flat(content)).trim(); if (!el) return;
+    el.classList.add('over');
+    if (Agents.result(t, id, text, failed) && !failed) return; /* what it found is inside its own box */
+    if (!text) return;
     el.insertAdjacentHTML('beforeend', `<details class="out${failed ? ' bad' : ''}"><summary>${failed ? 'Did not work' : 'Result'}</summary><pre>${esc(text)}</pre></details>`);
   }
   /* one saved or incoming message from either side */
@@ -116,7 +121,7 @@ const ChatView = (() => {
     const c = r.message?.content ?? r.content, blocks = typeof c === 'string' ? [{ type: 'text', text: c }] : c || [];
     if (r.type === 'assistant') {
       for (const b of blocks) {
-        if (b.type === 'text' && b.text.trim()) { t.said = true; if (t.stream) { t.stream.querySelector('.body').innerHTML = md(b.text); t.stream = null; } else put(t, 'claude', 'Claude', md(b.text)); }
+        if (b.type === 'text' && b.text.trim()) { t.said = true; if (t.stream) { clearTimeout(t.drawing); t.drawing = 0; t.stream.classList.remove('typing'); t.stream.querySelector('.body').innerHTML = md(b.text); t.stream = null; share(t, '', t.status); } else put(t, 'claude', 'Claude', md(b.text)); }
         else if (b.type === 'tool_use') action(t, b.id, b.name, b.input || {});
       }
       return;
@@ -140,10 +145,11 @@ const ChatView = (() => {
     const back = t.newest.on() ? null : t.log.scrollHeight - t.log.scrollTop; /* reading back: stay on the same messages */
     t.log.innerHTML = '';
     /* a mirror says so above the transcript, since the note below is replaced with every catch-up */
-    if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear();
+    if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear(); t.stream = null; t.raw = '';
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
     for (const r of data.items) take(t, r);
     if (!data.items.length) note(t, 'No messages yet.');
+    Agents.ask(t);
     if (back === null) t.newest.jump(); else t.log.scrollTop = t.log.scrollHeight - back;
   }
 
@@ -200,14 +206,44 @@ const ChatView = (() => {
   }
 
   /* ----- what arrives while Claude is working ----- */
+  const type = t => { if (t.stream) t.stream.querySelector('.body').innerHTML = md(t.raw); };
+  /* another window showing this chat reads the reply as it is written */
+  function share(t, text, status, done) {
+    if (t.side || !t.sid || t.mirror || t.fork) return;
+    clearTimeout(t.sharing);
+    const send = () => { t.shared = Date.now(); host({ op: 'live', sid: t.sid, text, status: status || '', done: !!done }); };
+    if (done || Date.now() - (t.shared || 0) > 300) send(); else t.sharing = setTimeout(send, 300);
+  }
+  /* the other side of that: a read-only copy draws the reply being written elsewhere */
+  function peeked(t, d) {
+    if (d.status) { if (!t.log.querySelector('.working')) put(t, 'note working', '', ''); status(t, d.status); } else t.log.querySelector('.working')?.remove();
+    if (d.text) { if (!t.stream) { t.stream = put(t, 'claude typing', 'Claude', ''); t.raw = ''; } if (t.raw !== d.text) { t.raw = d.text; type(t); } settle(t); }
+    else if (t.stream) { t.stream.remove(); t.stream = null; t.raw = ''; }
+  }
+  /* what Claude is doing this second, with how long this turn has taken */
+  function status(t, text) {
+    const fresh = t.status !== text; t.status = text;
+    const el = t.log.querySelector('.working .body'); if (!el) return;
+    const secs = t.lastSent && !t.mirror ? Math.round((Date.now() - t.lastSent) / 1000) : 0;
+    el.textContent = `${text}…${secs < 3 ? '' : secs < 60 ? ` ${secs}s` : ` ${Math.floor(secs / 60)}m ${secs % 60}s`}`;
+    if (fresh && t.busy) share(t, t.stream ? t.raw : '', text);
+  }
+  setInterval(() => { const t = App.tab(App.active()); if (t?.busy && t.kind === 'chat') status(t, t.status || 'Working'); }, 1000);
   function live(t, m) {
-    if (m.parent_tool_use_id) return; /* helpers Claude starts report back through their result */
+    if (Agents.live(t, m)) return; /* helpers Claude starts have their own boxes */
     /* the model Claude Code actually started with, for the button in the corner */
     if (m.type === 'system' && m.subtype === 'init' && m.model) { t.seen = m.model; paint(t); return; }
     if (m.type === 'stream_event') {
       const ev = m.event || {};
-      if (ev.type === 'content_block_start' && ev.content_block?.type === 'text') { t.stream = put(t, 'claude', 'Claude', ''); t.raw = ''; }
-      else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && t.stream) { t.raw += ev.delta.text; t.stream.querySelector('.body').textContent = t.raw; }
+      if (ev.type === 'content_block_start') {
+        const kind = ev.content_block?.type, tool = ev.content_block?.name;
+        if (kind === 'text') { t.stream = put(t, 'claude typing', 'Claude', ''); t.raw = ''; }
+        status(t, kind === 'text' ? 'Writing' : /thinking/.test(kind) ? 'Thinking' : tool === 'Bash' ? 'Preparing a command' : tool ? 'Preparing ' + tool.replace(/^mcp__/, '').replace(/__/g, ' ') : 'Working');
+      }
+      else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && t.stream) {
+        t.raw += ev.delta.text;
+        t.drawing ||= setTimeout(() => { t.drawing = 0; type(t); share(t, t.raw, t.status); }, 50); /* a timer, so it keeps going when the window is covered */
+      }
     } else if (m.type === 'assistant' || m.type === 'user') { if (!m.isReplay) take(t, m); }
     else if (m.type === 'control_request') {
       if (m.request?.subtype !== 'can_use_tool') host({ op: 'refuse', tab: t.id, request: m.request_id });
@@ -226,7 +262,7 @@ const ChatView = (() => {
     else if (m.type === 'result') {
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
       else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
-      t.stream = null; t.said = false;
+      t.stream?.classList.remove('typing'); clearTimeout(t.drawing); t.drawing = 0; t.stream = null; t.said = false; share(t, '', '', true);
       /* signed out: offer the way back in right here */
       if (m.is_error && setupOf(t.profile)?.family === 'claude' && /\/login|not logged in|authentication_error|OAuth (session|token)|invalid authentication/i.test(String(m.result))) put(t, 'note', '', 'Claude has signed you out. <button class="primary" data-tool="signin">Sign in again</button>');
     }
@@ -348,7 +384,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <button class="icon" data-tool="pinside" aria-label="Pin">${ICON.pin}</button><button class="icon" data-tool="iterm" title="Open in iTerm" aria-label="Open in iTerm">${ICON.term}</button><button class="icon" data-hmenu title="More" aria-label="More">${ICON.more}</button></div>
 <div class="hmenu" hidden><button data-tool="pin">Add to desktop</button><button data-tool="ran">Commands</button><button data-tool="switch">Terminal view</button><button data-tool="fork">Fork chat</button><button data-tool="close">Close chat</button><button data-tool="colours">Settings</button></div>
 <div class="clog" tabindex="0"></div>
-<div class="cfoot"><div class="slash" hidden></div><div class="pop" hidden></div>
+<div class="cfoot"><div class="agents" aria-label="Agents" hidden></div><div class="slash" hidden></div><div class="pop" hidden></div>
 <div class="composer"><div class="cbar"><div class="seg" role="group" aria-label="How much Claude asks first">${MODES.map(([v, n, help]) => `<button type="button" data-perm="${v}" title="${help}">${n}</button>`).join('')}</div><div class="usage"></div></div>
 <div class="files" hidden></div><div class="blind small" role="status" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
 <div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
@@ -380,7 +416,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     const choose = n => { t.box.value = `/${n} `; found = []; show(); t.box.focus(); };
     const grow = () => { t.box.style.height = 'auto'; t.box.style.height = Math.min(t.box.scrollHeight, 180) + 'px'; };
     /* what you type is kept as you type, so nothing is lost when the app closes */
-    let keepT; const keep = () => { clearTimeout(keepT); const all = store.get('drafts', {}); if (t.box.value.trim()) all[t.sid] = t.box.value; else delete all[t.sid]; store.set('drafts', all); };
+    let keepT; const keep = () => { clearTimeout(keepT); if (t.fork) return; /* an unsent fork must not touch the original's draft */ const all = store.get('drafts', {}); if (t.box.value.trim()) all[t.sid] = t.box.value; else delete all[t.sid]; store.set('drafts', all); };
     addEventListener('pagehide', keep);
     const clear = () => { t.box.value = ''; grow(); hint.hidden = true; t.box.classList.remove('bangmode'); keep(); };
     const go = () => {
@@ -446,13 +482,17 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* the little window for a side question */
   function mountSide(t) { t.uses = new Map(); t.asks = new Map(); t.el.innerHTML = '<div class="clog" tabindex="0"></div>'; t.log = t.el.firstChild; t.newest = stick(t.log); }
   function busy(t, on) {
+    t.status = ''; if (on) { t.lastSent = Date.now(); t.said = false; } else if (t.busy) share(t, '', '', true);
     t.busy = on; const stop = t.el.querySelector('[data-stop]'); if (stop) stop.hidden = !on;
     t.log.querySelector('.working')?.remove();
-    if (on) put(t, 'note working', '', 'Claude is working…');
+    if (on) put(t, 'note working', '', 'Working…');
   }
   /* keep "working" below whatever has just arrived */
   const settle = t => { const w = t.log.querySelector('.working'); if (w && w !== t.log.lastElementChild) t.log.append(w); };
   const repaintSetups = t => { const s = t.el.querySelector('[data-set=profile]'); if (s) s.innerHTML = setupOptions(t); };
 
-  return { preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { live(t, m); settle(t); }, MODES, EFFORTS };
+  /* for the phone page: the commands typed with "/", and what a model costs */
+  const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
+  const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
+  return { brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; settle(t); }, MODES, EFFORTS };
 })();

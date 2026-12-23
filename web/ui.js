@@ -57,6 +57,13 @@ function chatRow(c,lv){ return `<div class="row ${S.sel===c.id?'on':''}" role="t
 const twist='<svg class="tw" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>';
 function branch(key,lv,cls,label,meta){ const o=S.q||S.treeOpen.has(key);
   return `<div class="row ${o?'open':''} ${S.sel===key?'on':''}" role="treeitem" aria-expanded="${!!o}" tabindex="-1" style="--lv:${lv}" data-twist="${esc(key)}"><span>${twist}<span class="clip ${cls}">${label}</span></span><span class="meta hide">${meta[0]||''}</span><span class="meta r hide num">${meta[1]||''}</span><span class="meta r">${meta[2]||''}</span></div>`; }
+/* redraws a list so rows that stay slide to their new place and new ones fade in */
+function glide(rows,redraw){
+  const name=r=>r.dataset.twist||r.dataset.sel||r.dataset.open||r.textContent, was=new Map([...document.querySelectorAll(rows)].map(r=>[name(r),r.getBoundingClientRect().top]));
+  redraw(); if(calm) return;
+  for(const r of document.querySelectorAll(rows)){ const to=r.getBoundingClientRect().top, from=was.get(name(r)); if(to>innerHeight||to<0) continue;
+    if(from===undefined) r.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:200,easing:'ease-out'});
+    else if(Math.abs(from-to)>1) r.animate([{transform:`translateY(${from-to}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.32,.72,0,1)'}); } }
 function treeHtml(){
   const list=visible(); let h='';
   for(const g of GROUPS){ const ps=sorted(list.filter(p=>p.group===g)); if(!ps.length) continue;
@@ -583,7 +590,8 @@ function deskColumns(d){ const n=clamp(desk.cols+d,MINC,MAXC); if(n===desk.cols)
 /* ----- menu, naming ----- */
 const TAGS=[['','No colour'],['#a584ff','Violet'],['#4f9dff','Blue'],['#45d0bd','Teal'],['#eab063','Amber'],['#ff7a9c','Rose']];
 let nameDone=null;
-function askName(value,done){ nameDone=done; $('#nameIn').value=value; $('#dlgName').showModal(); $('#nameIn').select(); }
+function askName(value,done,title='Rename',go='Save'){ nameDone=done; $('#nameTitle').textContent=title; $('#dlgName [value=go]').textContent=go; const i=$('#nameIn'); i.value=value; $('#dlgName').showModal();
+  if(go==='Save') i.select(); else { i.focus(); i.setSelectionRange(value.length,value.length); } } /* a fork's name is there to be added to */
 $('#dlgName').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('input')){ e.preventDefault(); $('#dlgName').close('go'); } });
 $('#dlgName').addEventListener('close',()=>{ const v=$('#nameIn').value.trim(); if($('#dlgName').returnValue==='go'&&v) nameDone(v); $('#dlgName').returnValue=''; });
 function popMenu(list,x,y,extra='',item=null){
@@ -744,7 +752,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('[data-act],[dat
   if(d.act) ACT[d.act](); else if(d.view) setView(d.view); else if(d.zoom) zoom(+d.zoom); else if(d.accent){look.accent=d.accent;applyLook();render()}
   else if('space' in d){ spaceTo(d.space||null); }
   else if(d.project){ S.sel=d.project; setView('project'); $('#project').scrollTop=0; }
-  else if(d.twist){ S.treeOpen.has(d.twist)?S.treeOpen.delete(d.twist):S.treeOpen.add(d.twist); if(P[d.twist]) S.sel=d.twist; render(); refocus('twist',d.twist); }
+  else if(d.twist){ S.treeOpen.has(d.twist)?S.treeOpen.delete(d.twist):S.treeOpen.add(d.twist); if(P[d.twist]) S.sel=d.twist; glide('#tree .row[role]',render); refocus('twist',d.twist); }
   else if(d.sel){ if(C[d.sel]&&tap(d.sel)) return; S.sel=d.sel; if(S.view==='graph'&&C[d.sel]) pickChat(d.sel); else render(); refocus('sel',d.sel); } });
 function refocus(k,v){ if(S.view==='tree') [...document.querySelectorAll('#tree .row')].find(r=>r.dataset[k]===v)?.focus({preventScroll:true}); }
 document.addEventListener('input',e=>{ if(e.target.dataset.note) notes[e.target.dataset.note]=e.target.value; });

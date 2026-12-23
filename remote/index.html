@@ -14,18 +14,20 @@
   button { font:inherit; color:inherit; }
   button:disabled { opacity:.45; }
 
-  /* top bar: the logo opens the sidebar */
+  /* top bar: the menu button opens the sidebar, the logo goes home */
   header { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:6px; padding:6px 12px; background:rgba(11,11,17,.92); backdrop-filter: blur(12px); border-bottom:1px solid var(--line); }
-  .brand { display:flex; align-items:center; gap:9px; min-height:44px; padding:0 10px 0 4px; background:none; border:0; border-radius:12px; }
+  .menub { flex:none; width:44px; height:44px; margin-left:-8px; display:grid; place-items:center; background:none; border:0; border-radius:12px; }
+  .menub:active { background:var(--card); }
+  .brand { min-width:0; display:flex; align-items:center; gap:9px; min-height:44px; padding:0 10px 0 4px; background:none; border:0; border-radius:12px; }
   .brand:active { background:var(--card); }
-  .logo { position:relative; width:30px; height:30px; border-radius:9px; background:linear-gradient(#241545,#0b0b11); display:grid; place-items:center; font:700 13px "SF Mono",Menlo,monospace; color:#fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .logo { flex:none; position:relative; width:30px; height:30px; border-radius:9px; background:linear-gradient(#241545,#0b0b11); display:grid; place-items:center; font:700 13px "SF Mono",Menlo,monospace; color:#fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
   .logo i { position:absolute; top:-3px; right:-3px; width:11px; height:11px; border-radius:50%; background:var(--warn); border:2px solid var(--bg); }
   .logo i[hidden] { display:none; }
-  .brand h1 { font-size:17px; margin:0; font-weight:600; letter-spacing:.2px; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .brand h1 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:17px; margin:0; font-weight:600; letter-spacing:.2px; }
+  .dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
   .dot.off { background:var(--no); box-shadow:0 0 8px var(--no); }
   .grow { flex:1; min-width:0; }
-  .tbtn { min-height:44px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:0 14px; font-size:14px; }
+  .tbtn { flex:none; min-height:44px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:0 14px; font-size:14px; }
 
   /* sidebar */
   #scrim { position:fixed; inset:0; z-index:8; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .2s; }
@@ -35,7 +37,7 @@
   #drawer .dhead { display:flex; align-items:center; gap:9px; padding:4px 14px 10px; }
   #drawer .dhead b { font-size:17px; }
   #drawer .tools { padding:0 12px 8px; display:flex; gap:8px; }
-  #drawer .tools input { flex:1; min-width:0; min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 12px; font:15px -apple-system; }
+  #drawer .tools input { flex:1; min-width:0; min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 12px; font:15px -apple-system,system-ui,sans-serif; }
   #drawer .scroll { flex:1; overflow-y:auto; padding:0 10px 20px; -webkit-overflow-scrolling:touch; }
   #drawer h2 { margin:16px 6px 7px; }
   .srow { display:flex; align-items:center; gap:8px; width:100%; min-height:48px; text-align:left; padding:8px 10px; margin:0 0 4px; border:1px solid transparent; border-radius:12px; background:none; }
@@ -62,7 +64,6 @@
   .live { font-size:11px; font-weight:700; color:#9dffc6; background:#123d28; border-radius:999px; padding:3px 8px; flex:none; }
   .empty { color:var(--soft); font-size:14px; padding:10px 4px; }
   .note { font-size:12px; color:var(--soft); margin-top:8px; }
-  .back { background:none; border:0; color:var(--accent); min-height:44px; padding:0 4px; margin-bottom:2px; }
 
   /* messages */
   .msgs { display:flex; flex-direction:column; gap:9px; }
@@ -82,6 +83,12 @@
   .chip span { overflow:hidden; text-overflow:ellipsis; }
   .chip::after { content:"▾"; color:var(--soft); font-size:11px; }
   .chip.dim { color:var(--soft); }
+  #slash { max-height:38vh; overflow-y:auto; margin-bottom:8px; border:1px solid var(--line); border-radius:12px; background:#14141c; }
+  #slash[hidden], #askBox:empty { display:none; }
+  #slash button { display:block; width:100%; min-height:44px; text-align:left; padding:7px 12px; background:none; border:0; border-bottom:1px solid var(--line); }
+  #slash small { display:block; color:var(--soft); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #askBox .card { margin-bottom:8px; } #askBox .soft { max-height:20vh; overflow-y:auto; word-break:break-word; }
+  .reply #stopBtn { background:#3a1b1b; color:#ffc2c2; } .reply button[hidden] { display:none; }
   #hint { font-size:12px; color:var(--warn); margin:0 2px 7px; }
   #hint:empty { display:none; }
   .reply { display:flex; gap:8px; }
@@ -95,7 +102,7 @@
   #scrim2.on { opacity:1; pointer-events:auto; }
   .grab { width:38px; height:5px; border-radius:3px; background:#3a3a48; margin:2px auto 10px; }
   #sheet h3 { margin:0 4px 8px; font-size:16px; }
-  #sheet input { min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 12px; font:16px -apple-system; margin-bottom:8px; width:100%; }
+  #sheet input { min-height:44px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 12px; font:16px -apple-system,system-ui,sans-serif; margin-bottom:8px; width:100%; }
   #sheet input[hidden] { display:none; }
   #sheetBody { overflow-y:auto; -webkit-overflow-scrolling:touch; }
   .opt { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; text-align:left; padding:8px 12px; margin-bottom:5px; border-radius:12px; border:1px solid var(--line); background:#1a1a24; }
@@ -114,7 +121,8 @@
 </head>
 <body>
 <header>
-  <button class="brand" id="brand" aria-expanded="false" aria-controls="drawer" aria-label="Open the sidebar"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1>Orrelis</h1></button>
+  <button class="menub" id="menuBtn" aria-expanded="false" aria-controls="drawer" aria-label="All chats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  <button class="brand" id="brand" aria-label="Home"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1 id="headName">Orrelis</h1></button>
   <span class="dot" id="live" title="Connected to your Mac"></span>
   <span class="grow"></span>
   <button class="tbtn" id="newBtn">New chat</button>
@@ -124,19 +132,24 @@
 <aside id="drawer" aria-label="Chats" aria-hidden="true">
   <div class="dhead"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg></span><b>Chats</b></div>
   <div class="tools"><input id="find" type="search" placeholder="Search chats" aria-label="Search chats"></div>
+  <div style="padding:0 12px"><button class="srow on" id="homeRow"><b>Home</b></button></div>
   <div class="scroll" id="dlist"></div>
 </aside>
 
 <main id="main"><p class="empty">Loading…</p></main>
 
 <footer id="composer" hidden>
+  <div id="askBox"></div>
   <div class="chips" id="chips">
     <button class="chip" data-chip="profile" aria-label="Setup"><span id="cSetup">Setup</span></button>
     <button class="chip" data-chip="model" aria-label="Model"><span id="cModel">Model</span></button>
     <button class="chip" data-chip="effort" aria-label="Effort"><span id="cEffort">Effort</span></button>
+    <button class="chip" data-chip="mode" aria-label="How much Claude asks first"><span id="cMode">Permissions</span></button>
+    <button class="chip" data-chip="commands" aria-label="Claude commands"><span>/ Commands</span></button>
   </div>
   <div id="hint"></div>
-  <div class="reply"><textarea id="sayBox" placeholder="Message Claude…" rows="1" aria-label="Message"></textarea><button id="sayBtn">Send</button></div>
+  <div id="slash" role="group" aria-label="Commands" hidden></div>
+  <div class="reply"><textarea id="sayBox" placeholder="Message Claude, or / for commands" rows="1" aria-label="Message"></textarea><button id="stopBtn" hidden>Stop</button><button id="sayBtn">Send</button></div>
 </footer>
 
 <div id="scrim2"></div>
@@ -151,7 +164,7 @@
 <script>
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EMPTY_STATE = { setups: [], providers: [], efforts: [], chats: {} };
+const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {} };
 let data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
 let view = { name: 'home' }, pollT = null, msgT = null, lastMsgs = '', toastT = null, sheetKind = '';
 
@@ -166,7 +179,7 @@ function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.
 async function result(id) {
   let r = { ok: null };
   for (let i = 0; i < 20 && r.ok === null; i++) { await sleep(1000); r = await api('/api/result?id=' + encodeURIComponent(id)); }
-  return r;
+  return r.ok === null ? { ok: false, why: 'Your Mac did not answer. Is Orrelis open on it?' } : r;
 }
 const chatInfo = sid => data.state.chats[sid] || null;
 const effortName = v => (data.state.efforts.find(e => e[0] === (v || '')) || ['', 'Usual'])[1];
@@ -174,7 +187,7 @@ const effortName = v => (data.state.efforts.find(e => e[0] === (v || '')) || [''
 /* ---------- sidebar ---------- */
 function drawer(on) {
   $('#drawer').classList.toggle('on', on); $('#scrim').classList.toggle('on', on);
-  $('#drawer').setAttribute('aria-hidden', String(!on)); $('#brand').setAttribute('aria-expanded', String(on));
+  $('#drawer').setAttribute('aria-hidden', String(!on)); $('#menuBtn').setAttribute('aria-expanded', String(on));
   document.body.style.overflow = on ? 'hidden' : '';
   if (on) paintDrawer();
 }
@@ -194,7 +207,7 @@ async function refresh() {
   try {
     const [chats, approvals, stalled, setups, state] = await Promise.all([api('/api/chats'), api('/api/approvals'), api('/api/stalled'), api('/api/setups'), api('/api/state').catch(() => ({}))]);
     data = { projects: chats.projects || [], approvals: approvals.list || [], stalled: stalled.list || [], setups: setups.setups || [],
-      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], chats: state.chats || {} } };
+      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {} } };
     $('#live').classList.remove('off');
   } catch (e) { $('#live').classList.add('off'); return; }
   badge();
@@ -209,20 +222,21 @@ function paintHome() {
   const rows = recent.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}"><div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</div>`).join('');
   main.innerHTML = (asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '')
     + '<h2>Recent chats</h2>' + (rows || '<p class="empty">No chats found.</p>')
-    + '<p class="note">Tap the Orrelis logo for every chat. Replying and changing the model work in chats that are open on the Mac.</p>';
+    + '<p class="note">The menu at the top left has every chat. The logo brings you back here.</p>';
 }
 function home() {
   clearInterval(msgT); view = { name: 'home' }; lastMsgs = '';
-  $('#composer').hidden = true; sheet(false);
-  paintHome(); refresh();
+  $('#composer').hidden = true; sheet(false); drawer(false); $('#headName').textContent = 'Orrelis';
+  paintHome(); scrollTo(0, 0); refresh();
 }
 
 /* ---------- a chat ---------- */
 async function openChat(sid) {
   drawer(false); view = { name: 'chat', sid }; lastMsgs = '';
-  $('#composer').hidden = false; $('#sayBox').value = '';
+  $('#composer').hidden = false; $('#sayBox').value = ''; slash();
   const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {};
-  main.innerHTML = `<button class="back" id="backBtn">‹ Home</button><h1 style="font-size:19px;margin:0 4px 10px">${esc(t.t || 'Chat')}</h1><div class="msgs" id="msgs"><p class="empty">Loading…</p></div>`;
+  $('#headName').textContent = t.t || 'Chat';
+  main.innerHTML = `<div class="msgs" id="msgs"><p class="empty">Loading…</p></div>`;
   paintComposer();
   await loadMessages(sid, true);
   clearInterval(msgT);
@@ -236,28 +250,43 @@ async function loadMessages(sid, jump) {
   lastMsgs = key;
   const near = jump || innerHeight + scrollY >= document.body.scrollHeight - 90;
   const blocks = content => {
-    if (typeof content === 'string') return [{ who: 'Claude', text: content }];
-    return (content || []).map(b => b && b.type === 'text' ? { who: 'Claude', text: b.text } : b && b.type === 'tool_use' ? { gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` } : null).filter(Boolean);
+    if (typeof content === 'string') content = [{ type: 'text', text: content }];
+    return (content || []).map(b => b && b.type === 'text' ? words(b.text) : b && b.type === 'tool_use' ? { gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` } : null).filter(Boolean);
   };
   const list = [];
-  for (const item of h.items || []) for (const b of blocks(item.content)) list.push({ ...b, who: item.type === 'user' ? 'You' : (b.who || 'Claude') });
+  for (const item of (h.items || []).filter(i => !i.isMeta && !i.isCompactSummary)) for (const b of blocks(item.content)) list.push({ ...b, who: item.type === 'user' ? 'You' : (b.who || 'Claude') });
   $('#msgs').innerHTML = list.length ? list.map(m => m.gear
     ? `<div class="msg claude"><div class="who">Tool</div><div class="gear">${esc(m.gear)}</div></div>`
     : `<div class="msg ${m.who === 'You' ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><p>${esc(m.text || '')}</p></div>`).join('') : '<p class="empty">No messages yet.</p>';
   if (near) window.scrollTo(0, document.body.scrollHeight);
 }
+/* Claude Code's own notes are left out, and a command shows as you typed it */
+function words(text) {
+  const s = String(text || '').trim(), tag = n => s.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`))?.[1];
+  if (tag('command-name') !== undefined) return { text: `${tag('command-name')} ${tag('command-args') || ''}`.trim() };
+  if (tag('local-command-stdout')) return { text: tag('local-command-stdout') };
+  return !s || s.startsWith('<') || s.startsWith('Caveat:') ? null : { text: s };
+}
+let askKey = '';
+function paintAsk() {
+  const list = data.approvals.filter(a => a.sid === view.sid), key = JSON.stringify(list);
+  if (key === askKey) return; askKey = key;
+  $('#askBox').innerHTML = list.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">Claude needs you</div><div class="soft">${esc(a.text || '')}</div>${a.quick === false ? '<div class="note">Answer this one on the Mac.</div>' : '<div class="row"><button class="ok" data-answer="allow">Allow</button><button class="no" data-answer="deny">Deny</button></div>'}</article>`).join('');
+}
 function paintComposer() {
   if (view.name !== 'chat') return;
-  const info = chatInfo(view.sid), usable = !!info && !info.mirror;
+  const info = chatInfo(view.sid), usable = !info?.mirror; /* a chat that is not open is opened on the Mac when you first use it */
+  paintAsk();
   $('#cSetup').textContent = info ? info.setup || 'Setup' : 'Setup';
   $('#cModel').textContent = info ? info.short || 'Model' : 'Model';
   $('#cEffort').textContent = 'Effort: ' + (info ? effortName(info.effort) : 'Usual');
+  $('#cMode').textContent = 'Permissions' + (info ? ': ' + ((data.state.modes.find(m => m[0] === info.mode) || ['', 'Usual'])[1]) : '');
   document.querySelectorAll('.chip').forEach(b => { b.disabled = !usable; b.classList.toggle('dim', !usable); });
   const box = $('#sayBox');
   box.disabled = !usable;
-  box.placeholder = !info ? 'Open this chat on the Mac to reply' : info.mirror ? 'Running in another Mac window' : info.busy ? 'Claude is working. You can queue a message once it stops.' : 'Message Claude…';
-  $('#sayBtn').disabled = !usable || !!info.busy;
-  $('#hint').textContent = !info ? 'Not open on the Mac. Open it there to reply or change its setup, model or effort.' : info.mirror ? 'This chat is running in another Mac window.' : '';
+  box.placeholder = info?.mirror ? 'Running in another Mac window' : info?.busy ? 'Claude is working…' : 'Message Claude, or / for commands';
+  $('#sayBtn').disabled = !usable || sending; $('#sayBtn').hidden = !!info?.busy && usable; $('#stopBtn').hidden = !info?.busy || !usable;
+  $('#hint').textContent = info?.mirror ? 'This chat is running in another Mac window.' : '';
 }
 
 /* ---------- pick a setup, model or effort ---------- */
@@ -267,20 +296,35 @@ function sheet(on) {
   if (!on) sheetKind = '';
 }
 const opt = (kind, value, name, small, selected) => `<button class="opt ${selected ? 'on' : ''}" data-pick="${kind}" data-value="${esc(value)}"><span class="grow"><b>${esc(name)}</b>${small ? `<small>${esc(small)}</small>` : ''}</span></button>`;
-function openSheet(kind) {
-  const info = chatInfo(view.sid); if (!info || info.mirror) return;
-  sheetKind = kind; $('#sheetFind').value = ''; $('#sheetFind').hidden = kind !== 'model';
-  $('#sheetTitle').textContent = { profile: 'Setup', model: 'Model', effort: 'Effort' }[kind];
+/* the controls need the chat open on the Mac; this opens it there, behind whatever it is showing */
+async function ensureOpen() {
+  if (chatInfo(view.sid)) return true;
+  const sid = view.sid; toast('Opening it on your Mac…');
+  const r = await result((await api('/api/open', { sid })).id);
+  if (!r.ok) { toast(r.why || 'The Mac could not open that.'); await refresh(); return false; }
+  await refresh(); $('#toast').classList.remove('on');
+  return view.sid === sid && !!chatInfo(sid);
+}
+async function openSheet(kind) {
+  if (kind !== 'commands' && !await ensureOpen()) return;
+  if (kind !== 'commands' && chatInfo(view.sid).mirror) return;
+  sheetKind = kind; $('#sheetFind').value = ''; $('#sheetFind').hidden = !['model', 'commands'].includes(kind); $('#sheetFind').placeholder = kind === 'model' ? 'Find a model or company' : 'Find a command';
+  $('#sheetTitle').textContent = { profile: 'Provider and setup', model: 'Model', effort: 'Effort', mode: 'How much Claude asks first', commands: 'Claude commands' }[kind];
   paintSheet(); sheet(true);
 }
+const findCommands = q => data.state.commands.filter(([n]) => n.toLowerCase().includes(q)).sort((a, b) => b[0].toLowerCase().startsWith(q) - a[0].toLowerCase().startsWith(q));
 function paintSheet() {
-  const info = chatInfo(view.sid); if (!info) return;
   const body = $('#sheetBody');
+  if (sheetKind === 'commands') { body.innerHTML = findCommands($('#sheetFind').value.trim().toLowerCase().replace(/^\//, '')).map(([n, d]) => opt('command', n, '/' + n, d, false)).join('') || '<p class="empty">No commands found. Open a chat on the Mac once to fetch them.</p>'; return; }
+  const info = chatInfo(view.sid); if (!info) return;
   if (sheetKind === 'profile') {
     body.innerHTML = data.state.setups.map(s => opt('profile', s.id, s.name, s.router ? 'Through your router' : 'Claude plan', s.id === info.profile)).join('')
       + (info.busy ? '<p class="note">Claude is working in this chat. Changing the setup waits until it stops.</p>' : '<p class="note">A new setup applies from your next message.</p>');
   } else if (sheetKind === 'effort') {
-    body.innerHTML = data.state.efforts.map(([v, n]) => opt('effort', v, n, '', v === (info.effort || ''))).join('');
+    body.innerHTML = data.state.efforts.map(([v, n]) => opt('effort', v, n, '', v === (info.effort || ''))).join('')
+      + (data.state.setups.find(s => s.id === info.profile)?.family === 'claude' ? '<h4>Extra</h4>' + opt('ultracode', String(!info.ultracode), 'Ultracode', 'Claude may run teams of helpers on big tasks. Uses much more of your allowance.', info.ultracode) : '');
+  } else if (sheetKind === 'mode') {
+    body.innerHTML = data.state.modes.map(([v, n, help]) => opt('mode', v, n, help, v === (info.mode || ''))).join('');
   } else if (sheetKind === 'model') {
     const setup = data.state.setups.find(s => s.id === info.profile) || { slots: [], router: false };
     const q = $('#sheetFind').value.trim().toLowerCase();
@@ -288,9 +332,9 @@ function paintSheet() {
     if (!q) {
       html += opt('model', '', 'Usual', 'Whatever this setup normally uses', !info.model);
       html += `<h4>${setup.router ? 'This setup' : 'Claude, on your plan'}</h4>` + setup.slots.map(([v, n]) => opt('model', v, n, '', v === info.model)).join('');
-      if (setup.router) html += '<h4>Any model</h4>' + data.state.providers.map(p => `<details><summary>${esc(p.name)} · ${p.models.length}</summary>${p.models.map(([v, n]) => opt('model', v, n, '', v === info.model)).join('')}</details>`).join('');
+      if (setup.router) html += '<h4>Any model</h4>' + data.state.providers.map(p => `<details><summary>${esc(p.name)} · ${p.models.length}</summary>${p.models.map(([v, n, cost]) => opt('model', v, n, cost, v === info.model)).join('')}</details>`).join('');
     } else if (setup.router) {
-      const hits = data.state.providers.flatMap(p => p.models.map(([v, n]) => [v, n, p.name])).filter(([v, n, p]) => `${v} ${n} ${p}`.toLowerCase().includes(q));
+      const hits = data.state.providers.flatMap(p => p.models.map(([v, n, cost]) => [v, n, p.name + (cost ? ' · ' + cost : '')])).filter(([v, n, p]) => `${v} ${n} ${p}`.toLowerCase().includes(q));
       html = hits.slice(0, 60).map(([v, n, p]) => opt('model', v, n, p, v === info.model)).join('') || '<p class="empty">Nothing matches.</p>';
       if (hits.length > 60) html += `<p class="note">Showing 60 of ${hits.length}. Type more to narrow it down.</p>`;
     } else {
@@ -300,6 +344,7 @@ function paintSheet() {
   }
 }
 async function pick(kind, value) {
+  if (kind === 'command') { sheet(false); $('#sayBox').value = `/${value} `; slash(); $('#sayBox').focus(); return; }
   const sid = view.sid; sheet(false);
   const key = kind === 'profile' ? 'profile' : kind;
   const sent = await api('/api/tune', { sid, [key]: value });
@@ -310,21 +355,35 @@ async function pick(kind, value) {
 }
 
 /* ---------- sending and starting ---------- */
+/* typing "/" lists Claude's commands above the box, as on the Mac */
+function slash() {
+  const m = $('#sayBox').value.match(/^\/([\w:-]*)$/), found = m ? findCommands(m[1].toLowerCase()).slice(0, 40) : [];
+  $('#slash').hidden = !found.length;
+  $('#slash').innerHTML = found.map(([n, d]) => `<button data-cmd="${esc(n)}"><b>/${esc(n)}</b><small>${esc(d)}</small></button>`).join('');
+}
+let sending = false;
+async function stop() {
+  $('#stopBtn').disabled = true;
+  const r = await result((await api('/api/stop', { sid: view.sid })).id);
+  $('#stopBtn').disabled = false; toast(r.ok ? 'Stopped.' : r.why || 'The Mac could not stop it.'); await refresh();
+}
 async function send() {
-  const text = $('#sayBox').value.trim(); if (!text || view.name !== 'chat') return;
-  $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; $('#sayBtn').disabled = true;
-  const sent = await api('/api/say', { sid: view.sid, text });
-  const r = await result(sent.id);
-  if (r.ok === false) { $('#sayBox').value = text; toast(r.why || 'The Mac could not take that.'); }
+  const text = $('#sayBox').value.trim(); if (!text || sending || view.name !== 'chat' || chatInfo(view.sid)?.busy) return;
+  const sid = view.sid; sending = true;
+  $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; $('#sayBtn').disabled = true; slash();
+  let r;
+  try { r = await result((await api('/api/say', { sid, text })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  sending = false;
+  if (r.ok === false) { if (view.sid === sid && !$('#sayBox').value) $('#sayBox').value = text; toast(r.why || 'The Mac could not take that.'); }
   await refresh(); paintComposer();
-  if (r.ok) loadMessages(view.sid, true);
+  if (r.ok && view.sid === sid) loadMessages(sid, true);
 }
 async function compose() {
   drawer(false); clearInterval(msgT); view = { name: 'new' };
-  $('#composer').hidden = true; sheet(false);
+  $('#composer').hidden = true; sheet(false); $('#headName').textContent = 'New chat';
   const folders = [...new Set(data.projects.flatMap(p => p.chats.map(c => c.cwd)))].filter(Boolean).sort();
   const setups = data.setups.length ? data.setups : data.state.setups;
-  main.innerHTML = `<button class="back" id="backBtn">‹ Home</button><h1 style="font-size:19px;margin:0 4px 10px">New chat</h1><div class="fields"><label class="soft" for="folder">Folder</label><select id="folder" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system;margin:5px 0 12px">${folders.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select><label class="soft" for="setup">Setup</label><select id="setup" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system;margin:5px 0 12px">${setups.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><label class="soft" for="text">Message</label><textarea id="text" rows="4" placeholder="What should Claude do?" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:12px;font:16px -apple-system;margin-top:5px"></textarea><div class="note">Starts in the Mac app, in a folder you already use.</div><div class="row"><button class="ok" id="go">Start</button></div></div>`;
+  main.innerHTML = `<div class="fields"><label class="soft" for="folder">Folder</label><select id="folder" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system,system-ui,sans-serif;margin:5px 0 12px">${folders.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select><label class="soft" for="setup">Setup</label><select id="setup" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system,system-ui,sans-serif;margin:5px 0 12px">${setups.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><label class="soft" for="text">Message</label><textarea id="text" rows="4" placeholder="What should Claude do?" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:12px;font:16px -apple-system,system-ui,sans-serif;margin-top:5px"></textarea><div class="note">Starts in the Mac app, in a folder you already use.</div><div class="row"><button class="ok" id="go">Start</button></div></div>`;
 }
 async function startNew() {
   const folder = $('#folder').value, profile = $('#setup').value, text = $('#text').value.trim();
@@ -337,7 +396,9 @@ async function startNew() {
 }
 
 /* ---------- events ---------- */
-$('#brand').addEventListener('click', () => drawer(!$('#drawer').classList.contains('on')));
+$('#menuBtn').addEventListener('click', () => drawer(!$('#drawer').classList.contains('on')));
+$('#brand').addEventListener('click', home);
+$('#homeRow').addEventListener('click', home);
 $('#scrim').addEventListener('click', () => drawer(false));
 $('#scrim2').addEventListener('click', () => sheet(false));
 addEventListener('keydown', e => { if (e.key === 'Escape') { drawer(false); sheet(false); } });
@@ -350,21 +411,27 @@ $('#dlist').addEventListener('click', e => {
 });
 $('#chips').addEventListener('click', e => { const c = e.target.closest('[data-chip]'); if (c && !c.disabled) openSheet(c.dataset.chip); });
 $('#sheetBody').addEventListener('click', e => { const o = e.target.closest('[data-pick]'); if (o) pick(o.dataset.pick, o.dataset.value); });
-main.addEventListener('click', async e => {
+async function answerCard(e) {
   const answer = e.target.closest('[data-answer]');
   if (answer) {
     const card = answer.closest('.card'); answer.disabled = true;
     await api('/api/answer', { tab: card.dataset.tab, request: card.dataset.req, v: answer.dataset.answer });
     card.querySelector('.soft').textContent = answer.dataset.answer === 'allow' ? 'Allowed.' : 'Denied.';
-    return;
+    setTimeout(refresh, 1500);
+    return true;
   }
+}
+$('#askBox').addEventListener('click', answerCard);
+main.addEventListener('click', async e => {
+  if (await answerCard(e)) return;
   const row = e.target.closest('[data-sid]'); if (row) return openChat(row.dataset.sid);
-  if (e.target.id === 'backBtn') return home();
   if (e.target.id === 'go') startNew();
 });
 $('#sayBtn').addEventListener('click', send);
+$('#stopBtn').addEventListener('click', stop);
+$('#slash').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) pick('command', b.dataset.cmd); });
 $('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-$('#sayBox').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
+$('#sayBox').addEventListener('input', e => { slash(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
 new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').hidden ? 0 : $('#composer').offsetHeight) + 'px')).observe($('#composer'));
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible' && view.name === 'home') refresh(); }, 5000);

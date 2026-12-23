@@ -3,7 +3,6 @@ const SIDE = Object.assign({ order: ['spaces', 'projects', 'setups', 'recent', '
 const PINS = store.get('pinned', []);
 const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', recent: 'Recents', pinned: 'Pinned chats' };
 const DOTS = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
-const GLOBE = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><circle cx="8" cy="8" r="2.5" fill="currentColor"/><path d="M8 5.5h5.8M5.8 9.3 3 4.4M10.2 9.3 7.3 14.3"/></svg>';
 const BROWSER = { chrome: 'the Claude Chrome extension', playwright: 'the Playwright extension' };
 let gripping = null;
 
@@ -17,15 +16,16 @@ function pinToggle(id) {
 }
 /* renames the chat in Claude Code as well, so it has the same name everywhere */
 function renameChat(id) { const c = C[id]; if (c) askName(c.t, name => host({ op: 'rename', sid: c.sid, name })); }
+const goToTab = id => host({ op: 'browsertab', id: C[id].tab || '', page: C[id].page || '' });
 function chatMenu(id, button) {
   const r = button.getBoundingClientRect();
-  popMenu([[isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)]], r.left, r.bottom + 4);
+  popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)]], r.left, r.bottom + 4);
 }
-/* orange: Claude's Chrome extension; red: Playwright. A click brings that tab to the front. */
+/* a second dot, orange for Claude's Chrome extension and red for Playwright. A click brings that tab to the front; the three-dot menu does the same. */
 function webIcon(c) {
   if (!BROWSER[c.web]) return '';
   const site = (c.page || '').replace(/^https?:\/\//, '').split('/')[0], say = `Using ${BROWSER[c.web]}${site ? ` on ${site}` : ''}. Click to go to the tab.`;
-  return `<button class="webb ${c.web}" data-web="${esc(c.id)}" aria-label="${esc(say)}" title="${esc(say)}">${GLOBE}</button>`;
+  return `<i class="lamp webb ${c.web}" data-web="${esc(c.id)}" title="${esc(say)}"></i>`;
 }
 /* pinned boxes are narrow, so a chat is known by the end of its name */
 const lastWords = (s, n) => { const w = s.split(/\s+/).filter(x => /[\p{L}\p{N}]/u.test(x)); return w.length > n ? '…' + w.slice(-n).join(' ') : s; };
@@ -39,7 +39,7 @@ const openSids = () => { try { return new Set(App.tabs().filter(x => x.kind === 
 function navChat(c, label, waiting) {
   const asks = waiting.filter(a => a.sid === c.sid).map(askRow).join('');
   const on = activeSid() === c.sid, opened = on || openSids().has(c.sid);
-  const row = `<div class="navrow">${webIcon(c)}<button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}<span class="grow clip">${esc(label)}</span></button><button class="moreb" data-more="${esc(c.id)}" aria-haspopup="menu" aria-label="Options for ${esc(c.t)}" title="Options">${DOTS}</button></div>`;
+  const row = `<div class="navrow"><button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}${webIcon(c)}<span class="grow clip">${esc(label)}</span></button><button class="moreb" data-more="${esc(c.id)}" aria-haspopup="menu" aria-label="Options for ${esc(c.t)}" title="Options">${DOTS}</button></div>`;
   return asks ? `<section class="navgroup" aria-label="${esc(c.t)} is waiting">${row}${asks}</section>` : row; /* the box shows which chat is asking */
 }
 const boxes = (level, list) => `<div class="boxes" data-level="${level}">${list.map(([key, name, html]) => `<div class="gap" data-key="${esc(key)}"><button class="grip" aria-label="Move ${esc(name)} up or down" title="Drag to move the box below">≡</button></div><section class="box" data-key="${esc(key)}">${html}</section>`).join('')}</div>`;
@@ -132,7 +132,12 @@ $('#nav').addEventListener('click', e => {
   const sec = f.closest('.box'), key = (sec.dataset.level === 'pin' ? 'pin:' : '') + sec.dataset.key;
   const i = SIDE.closed.indexOf(key);
   if (i < 0) SIDE.closed.push(key); else SIDE.closed.splice(i, 1);
-  store.set('sidebar', SIDE); addFolds();
+  store.set('sidebar', SIDE);
+  const from = sec.offsetHeight; addFolds(); const to = sec.offsetHeight;
+  if (calm || from === to) return;
+  if (to < from) [...sec.children].slice(1).forEach(k => { k.hidden = false; }); /* stays visible while it folds away */
+  sec.style.overflow = 'hidden';
+  sec.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' }).onfinish = () => { sec.style.overflow = ''; if (sec.isConnected) addFolds(); };
 });
 $('#nav').addEventListener('keydown', e => {
   const grip = e.target.closest('.grip'); if (!grip || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
@@ -169,7 +174,7 @@ $('#nav').addEventListener('click', e => {
   const d = b.dataset;
   if (d.open) resume(d.open);
   else if (d.more) chatMenu(d.more, b);
-  else if (d.web) host({ op: 'browsertab', id: C[d.web].tab || '', page: C[d.web].page || '' });
+  else if (d.web) goToTab(d.web);
   else if (d.rename !== undefined) startRename(b);
   else if (d.goto) App.show(d.goto);
   else if (d.project) openThing('P:' + P[d.project].name);
