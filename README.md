@@ -22,7 +22,8 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat.
 - **Pin, rename and fork** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
-- **See who is using Chrome:** an orange dot beside a chat's own dot means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
+- **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone.
+- **See who is using Chrome:** an orange dot beside a chat means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
 - **Sign back in to Claude** from Settings, Setups, without a terminal.
 - **Drafts are kept:** unsent text stays in its box when you quit, and the app reopens where you left it.
 - **Several windows** (the button at the top of the sidebar, or the Dock menu), forks, side questions with `/btw`, a websites panel and more.

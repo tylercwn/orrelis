@@ -753,6 +753,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "live": shareLive(m)
         case "stopAgent": if let task = m["task"] as? String, isWord(task) { chats[tab]?.control(["subtype": "stop_task", "task_id": task]) }
         case "relaunch": relaunch()
+        case "seen":
+            // the date on this empty file is when the chat was last looked at, in any window or on the phone
+            guard let sid = m["sid"] as? String, isWord(sid), !sid.contains(".") else { return }
+            let folder = support.appendingPathComponent("seen")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data().write(to: folder.appendingPathComponent(sid))
         case "peek": peek(tab, m["sid"] as? String ?? "")
         case "open": open(tab, m)
         case "iterm": openInITerm(m)

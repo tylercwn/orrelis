@@ -68,8 +68,18 @@ const App = (() => {
     if (Math.abs(pushed) > 80) { spent = true; step(Math.sign(pushed)); }
   }, { passive: false });
 
+  /* the chat in front of you counts as read, here, in your other windows and on the phone */
+  const looked = new Map();
+  function look() {
+    const t = tabs.get(active); if (S.view !== 'term' || !t?.sid || !document.hasFocus()) return;
+    looked.set(t.sid, Date.now()); const c = chatFor(t.sid); if (c) c.new = 0;
+    host({ op: 'seen', sid: t.sid });
+  }
+  addEventListener('blur', look);
+  addEventListener('focus', () => { look(); drawNav(); });
+
   let publishT = 0;
-  function marks() { clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
+  function marks() { look(); clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
   function draw() {
     if (!tabs.has(active)) active = null;
     const t = tabs.get(active), term = t?.kind === 'term';
@@ -81,7 +91,7 @@ const App = (() => {
     if (t) requestAnimationFrame(() => { if (S.view !== 'term' || !tabs.has(t.id)) return; if (term) t.fit.fit(); }); /* never grab the cursor: only opening or clicking a chat focuses its box */
   }
   const focusBox = t => { if (!t || t.kind !== 'chat' || t.mirror || t.box.readOnly || document.querySelector('dialog[open]')) return; t.box.focus(); };
-  function show(id) { active = id; if (S.view === 'term') draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
+  function show(id) { look(); active = id; if (S.view === 'term') draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
   function tab(info, kind) {
     const id = 't' + (++made) + '-' + Date.now().toString(36);
     if (S.view !== 'term') setView('term');
@@ -418,8 +428,9 @@ const App = (() => {
   function update(data) {
     let changed = false, added = false;
     for (const g of data) for (const raw of g.chats) {
+      if (raw.said * 1000 <= (looked.get(raw.sid) || 0)) raw.new = 0; /* read while this list was being made */
       const id = 'c' + raw.k, old = C[id];
-      if (old) { if (['n', 't', 'live', 'end', 'x', 'web', 'tab', 'page'].some(k => old[k] !== raw[k])) changed = true; Object.assign(old, raw, { id, pid: old.pid }); continue; }
+      if (old) { if (['n', 't', 'live', 'end', 'x', 'web', 'tab', 'page', 'new'].some(k => old[k] !== raw[k])) changed = true; Object.assign(old, raw, { id, pid: old.pid }); continue; }
       let p = projects.find(p => p.name === g.p && p.group === g.g);
       if (!p) { p = { id: 'p' + projects.length, name: g.p, group: g.g, about: ABOUT[g.p] || '', chats: [] }; projects.push(p); P[p.id] = p; if (!GROUPS.includes(g.g)) GROUPS.push(g.g); }
       const c = { ...raw, id, pid: p.id }; p.chats.push(c); C[id] = c; ALL.push(c); plant(c); changed = added = true;
@@ -427,6 +438,7 @@ const App = (() => {
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
     for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
+    look();
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && S.view === 'term') usage(t);
     if (added) rebuild(); else if (changed) sum(ROOT);
@@ -600,7 +612,7 @@ const App = (() => {
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
       /* a queued message, or an agent reporting back, starts Claude again by itself */
       if (!t.busy && m.type === 'stream_event' && !m.parent_tool_use_id && m.event?.type === 'message_start') { ChatView.busy(t, true); marks(); }
-      if (m.type === 'result') { ChatView.busy(t, false); tally(t, m); }
+      if (m.type === 'result') { ChatView.busy(t, false); tally(t, m); const c = chatFor(t.sid); if (c) c.new = 1; } /* marks() below clears it if you are looking */
       ChatView.live(t, m);
       if (['control_request', 'control_cancel_request', 'result'].includes(m.type)) marks();
     },
@@ -630,6 +642,7 @@ const App = (() => {
     closeActive() { if ($('#dlgSide').open) return $('#dlgSide').close(); if (S.view === 'term' && active) shut(active); },
     text(id = active) { const t = id === side?.id ? side : tabs.get(id); if (!t) return ''; if (t.kind !== 'term') return t.log.innerText; const b = t.term.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join('\n').trim(); },
     tabs: () => [...tabs.values()].map(({ id, kind, title, command, done, sid, busy, proc, saved }) => ({ id, kind, title, command, done, sid, busy, proc, saved })),
+    look,
     activeSid: () => tabs.get(active)?.sid || '',
     forkChat: () => { const t = tabs.get(active); if (t?.kind === 'chat') fork(t); },
     tab: id => tabs.get(id),

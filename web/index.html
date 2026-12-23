@@ -302,7 +302,7 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 #qsug .qf button[aria-pressed=true]{background:var(--lift);color:var(--text)}
 .moreb{opacity:0;width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
 .navrow:hover .moreb,.moreb:focus-visible{opacity:1}.moreb:hover{background:var(--lift);color:var(--text)}
-.webb{--c:#ff9f0a;position:relative;margin-left:-4px;cursor:pointer}.webb.playwright{--c:#ff453a}.webb::after{content:'';position:absolute;inset:-9px -5px}
+.lamp+.webb{margin-left:-4px}.webb{--c:#ff9f0a;position:relative;cursor:pointer}.webb.playwright{--c:#ff453a}.webb::after{content:'';position:absolute;inset:-9px -5px}
 /* agents: a box each, above the message box and in the chat */
 .agents{display:flex;flex-wrap:wrap;gap:8px}.agents[hidden]{display:none}.cfoot>.agents{max-width:880px;margin:0 auto 9px;max-height:112px;overflow:auto}
 button.agent{display:flex;align-items:center;gap:10px;width:230px;max-width:100%;min-height:44px;padding:6px 12px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);text-align:left;color:var(--text);white-space:normal;transition:background .15s,border-color .15s}
@@ -395,7 +395,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
         <div class="bar" role="group" aria-label="Zoom"><button data-zoom="0.8" aria-label="Zoom out">−</button><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-act="fit" title="Whole tree" aria-label="Whole tree">⤢</button></div>
         <div class="bar"><button data-act="edit" aria-pressed="false">Edit</button></div>
         <div class="bar" id="editbar" role="group" aria-label="Edit the graph" hidden><button data-act="addfolder">Add folder</button><button data-act="renamefolder">Rename</button><button data-act="removefolder">Remove</button><button data-act="undo">Undo</button><button data-act="resettree">Reset</button></div>
-        <details class="key"><summary title="What the colours and sizes mean" aria-label="Key">?</summary><div><span><i class="lamp" style="--c:var(--claude)"></i>Claude</span><span><i class="lamp" style="--c:var(--router)"></i>OpenRouter</span><span>Bigger is used more</span><span>Brighter is newer</span><span>Dashed is gone</span></div></details>
+        <details class="key"><summary title="What the colours and sizes mean" aria-label="Key">?</summary><div><span><i class="lamp" style="--c:var(--claude)"></i>Claude</span><span><i class="lamp" style="--c:var(--router)"></i>OpenRouter</span><span>Bigger is used more</span><span>Brighter is newer</span><span>Dashed is gone</span><span>A dot on a chat is a new message</span></div></details>
       </div>
       <nav id="crumbs" class="tools bar" aria-label="Folder path"></nav>
       <input id="nameBox" aria-label="Folder name" maxlength="60" hidden><div id="tip" hidden></div>

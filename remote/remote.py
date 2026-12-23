@@ -52,7 +52,7 @@ def scan():
     now = time.time()
     if CACHE["projects"] is not None and now - CACHE["at"] < 5:
         return CACHE["projects"]
-    env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"))
+    env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"), CC_SEEN=str(SUPPORT / "seen"))
     env.pop("CLAUDE_CONFIG_DIR", None)
     out = subprocess.run([sys.executable, str(SCAN)], capture_output=True, text=True, timeout=90, env=env)
     CACHE["projects"] = json.loads(out.stdout or "{}").get("projects", [])
@@ -95,6 +95,9 @@ def chat_stamp(sid, known={}):
 def now_in(sid):
     """The reply being written this second, the chat's buttons, its agents and anything waiting, in one small answer."""
     (SUPPORT / "phone-seen").touch()  # the Mac app only shares a reply as it is written while something is looking
+    seen = SUPPORT / "seen"
+    seen.mkdir(parents=True, exist_ok=True)
+    (seen / sid).touch()  # read here counts as read on the Mac too
     chats = read("remote-state.json", {}).get("chats", {})
     moved = next((k for k, c in chats.items() if sid in (c.get("was") or [])), "") if sid not in chats else ""
     file = SUPPORT / "live" / (sid + ".json")

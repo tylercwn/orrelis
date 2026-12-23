@@ -206,7 +206,8 @@ async function result(id) {
 }
 const chatInfo = sid => data.state.chats[sid] || null;
 /* the same dots as on the Mac: purple for Claude, blue for other models, fainter when older; orange or red when it used a browser */
-const dots = c => `<span class="lamps"><i class="lamp" style="--c:${/^claude/.test(c.m || '') ? '#a584ff' : '#4f9dff'};opacity:${c.d < 1 ? 1 : c.d < 7 ? .78 : c.d < 30 ? .5 : .24}"></i>${c.web === 'chrome' ? '<i class="lamp" style="--c:#ff9f0a"></i>' : c.web === 'playwright' ? '<i class="lamp" style="--c:#ff453a"></i>' : ''}</span>`;
+/* purple: a new message is waiting. Orange or red: using the Chrome extension or Playwright */
+const dots = c => { const list = [c.new && ['#a584ff', 'New message'], c.web === 'chrome' && ['#ff9f0a', 'Using Chrome'], c.web === 'playwright' && ['#ff453a', 'Using Playwright']].filter(Boolean); return list.length ? `<span class="lamps">${list.map(([colour, say]) => `<i class="lamp" style="--c:${colour}" role="img" aria-label="${say}"></i>`).join('')}</span>` : ''; };
 const effortName = v => (data.state.efforts.find(e => e[0] === (v || '')) || ['', 'Usual'])[1];
 
 /* ---------- sidebar ---------- */
@@ -259,7 +260,7 @@ function home() {
 async function openChat(sid) {
   drawer(false); view = { name: 'chat', sid, stamp: 0 }; lastMsgs = ''; askKey = ''; $('#agents').innerHTML = ''; $('#hint').textContent = ''; tray = []; paintTray();
   $('#composer').hidden = false; $('#sayBox').value = ''; slash();
-  const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {};
+  const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {}; t.new = 0;
   $('#headName').textContent = t.t || 'Chat';
   main.innerHTML = `<div class="msgs" id="msgs"><p class="empty">Loading…</p></div>`;
   paintComposer();

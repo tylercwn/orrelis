@@ -18,7 +18,8 @@ const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(
   return s.replace(/-1017$/,'').split('-').map(w=>w.replace(/^./,c=>c.toUpperCase())).join(' ').replace('Deepseek','DeepSeek').replace(/\bGlm\b/,'GLM').replace(/\bGpt\b/,'GPT').replace(/Qwen(\d)/,'Qwen $1'); };
 const ago = d => d<.05?'Just now':d<1?Math.max(1,Math.round(d*24))+'h ago':d<1.5?'Yesterday':d<30?Math.round(d)+' days ago':d<45?'1 month ago':Math.round(d/30)+' months ago';
 const heat = d => d<1?1:d<7?.78:d<30?.5:.24;
-const lamp = c => `<i class="lamp" style="--c:${FAMILY[family(c.m)].v};--o:${heat(c.d)}"></i>`;
+/* a purple dot means a new message is waiting in this chat, or in one of these chats */
+const lamp = c => [c].flat().some(x => x.new) ? '<i class="lamp new" style="--c:var(--claude);--o:1" role="img" aria-label="New message" title="New message"></i>' : '';
 const brief = (t,p) => { const s=t.toLowerCase().startsWith(p.toLowerCase())?t.slice(p.length).replace(/^[\s\-:]+/,''):t; return s.length>3?s:t; };
 const plural = (n,w) => `${n} ${w}${n===1?'':'s'}`;
 
@@ -116,7 +117,7 @@ function drawInfo(){
   el.querySelector('[data-more]')?.addEventListener('click',e=>{ e.stopPropagation(); S.full=!S.full; drawInfo(); });
 }
 
-function setView(v){ if(v==='project'&&S.view!=='project') S.back=S.view; if(v==='graph'&&S.view!=='graph'){ const p=P[C[S.sel]?.pid||S.sel]; if(p){ const id=C[S.sel]?S.sel:p.chats[0].id; S.view=v; const sel=!!C[S.sel]; requestAnimationFrame(()=>requestAnimationFrame(()=>showInGraph(id,sel))); } } S.view=v; render(); try{ App.saveSession(); }catch{} }
+function setView(v){ try{ App.look(); }catch{} if(v==='project'&&S.view!=='project') S.back=S.view; if(v==='graph'&&S.view!=='graph'){ const p=P[C[S.sel]?.pid||S.sel]; if(p){ const id=C[S.sel]?S.sel:p.chats[0].id; S.view=v; const sel=!!C[S.sel]; requestAnimationFrame(()=>requestAnimationFrame(()=>showInGraph(id,sel))); } } S.view=v; render(); try{ App.saveSession(); }catch{} }
 function render(){ if(S.view!=='grid'&&arranging){ fillGaps(); arranging=false; }
   for(const v of ['graph','tree','grid','project','term','cmds']) $('#'+v).hidden=S.view!==v;
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===(S.view==='project'?S.back:S.view)));
@@ -522,7 +523,7 @@ const at=it=>`grid-column:${it.x+1}/span ${it.w};grid-row:${it.y+1}/span ${it.h}
 const FUNNEL='<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 2h10L7.2 6.6V11L4.8 9.5V6.6z"/></svg>';
 function tile(t,{cls='',attr='',name='',dim=false}={}){
   const c=t.chats[0], chat=t.kind==='chat', title=name||t.name, b=chat?badge(c):'', n=chat?0:t.chats.filter(needsYou).length;
-  return `<div class="tile ${chat?'chat':'folder'} ${cls} ${dim?'dim':''}" tabindex="0" ${attr} aria-label="${esc(title)}, ${t.kind}"><span class="tt">${lamp(c)}<b>${lit(title)}</b>${STARS[t.ref]?'<i class="star" title="Starred">★</i>':''}</span>${chat?'':`<span class="tn">${plural(t.chats.length,'chat')}</span>`}<span class="tm">${chat&&!b?`<span class="clip">${esc(tail(c.f))}</span><span class="age">${shortAgo(c.d)}</span>`:`<span class="clip">${shortAgo(c.d)}</span>`}${b?`<em class="st ${b}">${BADGE[b]}</em>`:n?`<em class="st approval">${n} waiting</em>`:''}</span>${arranging&&!cls.includes('mini')?`<button type="button" class="x" data-desk="remove" aria-label="Remove ${esc(title)} from the desktop">×</button>`:''}</div>`; }
+  return `<div class="tile ${chat?'chat':'folder'} ${cls} ${dim?'dim':''}" tabindex="0" ${attr} aria-label="${esc(title)}, ${t.kind}"><span class="tt">${lamp(t.chats)}<b>${lit(title)}</b>${STARS[t.ref]?'<i class="star" title="Starred">★</i>':''}</span>${chat?'':`<span class="tn">${plural(t.chats.length,'chat')}</span>`}<span class="tm">${chat&&!b?`<span class="clip">${esc(tail(c.f))}</span><span class="age">${shortAgo(c.d)}</span>`:`<span class="clip">${shortAgo(c.d)}</span>`}${b?`<em class="st ${b}">${BADGE[b]}</em>`:n?`<em class="st approval">${n} waiting</em>`:''}</span>${arranging&&!cls.includes('mini')?`<button type="button" class="x" data-desk="remove" aria-label="Remove ${esc(title)} from the desktop">×</button>`:''}</div>`; }
 function blockHTML(it){
   if(it.kind==='links') return Shortcuts.html(it);
   if(!it.f&&!arranging) return ''; /* a block with nothing chosen only shows while editing */

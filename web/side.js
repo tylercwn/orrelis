@@ -21,7 +21,7 @@ function chatMenu(id, button) {
   const r = button.getBoundingClientRect();
   popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)]], r.left, r.bottom + 4);
 }
-/* a second dot, orange for Claude's Chrome extension and red for Playwright. A click brings that tab to the front; the three-dot menu does the same. */
+/* a dot, orange for Claude's Chrome extension and red for Playwright. A click brings that tab to the front; the three-dot menu does the same. */
 function webIcon(c) {
   if (!BROWSER[c.web]) return '';
   const site = (c.page || '').replace(/^https?:\/\//, '').split('/')[0], say = `Using ${BROWSER[c.web]}${site ? ` on ${site}` : ''}. Click to go to the tab.`;
@@ -67,8 +67,8 @@ function drawNav() {
   const waiting = typeof App === 'undefined' ? [] : App.asking(), n = g => projects.filter(p => !g || p.group === g).length;
   const body = {
     spaces: () => [null, ...GROUPS].map(g => `<button class="item" data-space="${esc(g || '')}" aria-current="${S.space === g}"><span class="grow clip">${esc(g || 'All work')}</span><span class="num">${n(g)}</span></button>`).join(''),
-    projects: () => projects.slice(0, 6).map(p => `<button class="item" data-project="${p.id}" aria-current="${S.view === 'project' && S.sel === p.id}">${lamp(p.chats[0])}<span class="grow clip">${esc(p.name)}</span></button>`).join(''),
-    setups: () => PROFILES.map(m => `<button class="item" data-sel="m:${esc(m.id)}"><i class="lamp" style="--c:${FAMILY[m.family].v}"></i><span class="grow clip">${esc(m.name)}</span>${m.id === chosen() ? '<span class="num">Usual</span>' : ''}</button>`).join(''),
+    projects: () => projects.slice(0, 6).map(p => `<button class="item" data-project="${p.id}" aria-current="${S.view === 'project' && S.sel === p.id}">${lamp(p.chats)}<span class="grow clip">${esc(p.name)}</span></button>`).join(''),
+    setups: () => PROFILES.map(m => `<button class="item" data-sel="m:${esc(m.id)}"><span class="grow clip">${esc(m.name)}</span>${m.id === chosen() ? '<span class="num">Usual</span>' : ''}</button>`).join(''),
     recent: () => drawRecent(waiting),
     pinned: () => drawPinned(waiting),
   };

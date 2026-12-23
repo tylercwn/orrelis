@@ -124,5 +124,33 @@ class Browsers(unittest.TestCase):
         self.assertEqual(self.follow("mcp__Claude_Browser__navigate", page), ("", "", ""))
 
 
+
+class NewMessages(unittest.TestCase):
+    """The purple dot: something Claude wrote after you last looked."""
+
+    def test_new_until_looked_at(self):
+        """Old chats start as seen, a later reply is new, and looking clears it."""
+        sid, folder = "77777777-2222-3333-4444-555555555555", TMP / "chats" / "-new"
+        folder.mkdir(parents=True)
+        chat = folder / (sid + ".jsonl")
+        self.addCleanup(chat.unlink)  # the other tests count chats
+        chat.write_text(json.dumps({"customTitle": "Pages"}) + "\n" + line("user", "Please check the pages") + line("assistant", "Done."))
+
+        def new():
+            """Whether the list marks this chat as having a new message."""
+            return next(c["new"] for p in scan.scan()["projects"] for c in p["chats"] if c["sid"] == sid)
+        self.assertEqual(new(), 0)
+        os.utime(scan.SEEN / "start", (1, 1))
+        self.assertEqual(new(), 1)
+        (scan.SEEN / sid).touch()
+        self.assertEqual(new(), 0)
+        with chat.open("a") as out:
+            out.write(line("user", "Thanks", stamp="2099-01-01T10:00:00Z"))
+        self.assertEqual(new(), 0)  # your own message is never new
+        with chat.open("a") as out:
+            out.write(line("assistant", "You are welcome.", stamp="2099-01-01T10:00:05Z"))
+        self.assertEqual(new(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

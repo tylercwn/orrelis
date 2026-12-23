@@ -19,6 +19,7 @@ APP = Path(os.environ.get("CC_HOME") or Path.home() / "Library/Application Suppo
 CHATS = Path(os.environ.get("CC_PROJECTS") or Path.home() / ".claude/projects")
 ROUTER = Path(os.environ.get("CC_ROUTER") or Path.home() / ".claude-code-router/profiles")
 CMDS = APP / "chat-commands"
+SEEN = Path(os.environ.get("CC_SEEN") or APP / "seen")  # one empty file per chat; its date is when you last looked at it
 CACHE_VERSION = 2
 KINDS = {"e": {"Edit", "Write", "MultiEdit", "NotebookEdit"}, "r": {"Bash"}, "w": {"WebSearch", "WebFetch"}, "a": {"Agent", "Task", "Workflow"}}
 
@@ -74,7 +75,7 @@ def save(path, value):
 def blank_state():
     return {"offset": 0, "mtime": 0, "cwd": None, "custom": None, "auto": None, "first": None, "count": 0, "born": None,
             "last": None, "models": {}, "days": [], "does": "", "pending": [], "asks": 0, "end": "done", "ncmds": 0,
-            "web": "", "webcall": None, "webat": None, "tab": "", "page": ""}
+            "web": "", "webcall": None, "webat": None, "tab": "", "page": "", "said": None}
 
 
 def browser_tab(state, content):
@@ -124,6 +125,7 @@ def take(state, record):
                     if block.get("name") in names and letter not in state["does"]:
                         state["does"] += letter
         if text:
+            state["said"] = stamp or state.get("said")
             state["end"] = "question" if re.search(r"\?[\s*_)\"']*$", text) else "done"
         return
     answered = {b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result"}
@@ -230,6 +232,14 @@ def days_since(stamp, now):
     return round((now - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds() / 86400, 2)
 
 
+def looked_at():
+    """When each chat was last looked at. Everything from before this feature first ran counts as seen."""
+    SEEN.mkdir(parents=True, exist_ok=True)
+    if not (SEEN / "start").exists():  # touching it again would move the date
+        (SEEN / "start").touch()
+    return {f.name: f.stat().st_mtime for f in SEEN.iterdir()}
+
+
 def scan():
     """All chats grouped into projects, newest first."""
     CMDS.mkdir(parents=True, exist_ok=True)
@@ -252,7 +262,7 @@ def scan():
             continue
     save(APP / "cache.json", {"version": CACHE_VERSION, "files": files})
 
-    now, live, groups = datetime.now(timezone.utc), live_now(), {}
+    now, live, groups, seen = datetime.now(timezone.utc), live_now(), {}, looked_at()
     for path, only in mains:
         state = files.get(str(path))
         if not state:
@@ -267,7 +277,9 @@ def scan():
         rule = next((r for r in rules if r[0] in cwd), None)
         key = (rule[2], rule[1]) if rule else ("Other", Path(cwd).name.strip() or "Home")
         browsing = bool(state["webat"]) and days_since(state["webat"], now) < BROWSER_DAYS
+        said = datetime.fromisoformat(state["said"].replace("Z", "+00:00")).timestamp() if state.get("said") else 0
         groups.setdefault(key, []).append({
+            "said": said, "new": int(live.get(sid) != "busy" and said > max(seen["start"], seen.get(sid, 0))),
             "t": redact(title.strip())[:140], "d": days_since(state["last"], now), "n": state["count"],
             "m": max(state["models"], key=state["models"].get) if state["models"] else "",
             "f": shown, "cwd": cwd, "x": 0 if Path(cwd).is_dir() else 1,
