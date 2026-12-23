@@ -18,6 +18,7 @@ const App = (() => {
   /* new and reopened chats start in Auto (changeable in Settings). One provider tested never replied in Auto, so it is left out. */
   const startMode = (profile, model) => { const mode = store.get('mode', 'auto'); return mode === 'auto' && providerOf({ profile, model: model ?? defaults(profile).model }).startsWith('unjailed') ? '' : mode; };
 
+  const remoteTab = sid => [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid && !x.fork);
   function askingList() { return [...tabs.values()].filter(t => t.kind === 'chat').flatMap(ChatView.waiting); }
 
   /* ----- tabs ----- */
@@ -67,7 +68,8 @@ const App = (() => {
     if (Math.abs(pushed) > 80) { spent = true; step(Math.sign(pushed)); }
   }, { passive: false });
 
-  function marks() { badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
+  let publishT = 0;
+  function marks() { clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
   function draw() {
     if (!tabs.has(active)) active = null;
     const t = tabs.get(active), term = t?.kind === 'term';
@@ -124,7 +126,7 @@ const App = (() => {
   function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); Agents.settled(t); marks(); }
   function submit(t, text, accepted, pictures = [], visible = false) {
     if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
-    if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
+    if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.ranHere = [...(t.ranHere || []), { n, command, output: null }].slice(-4); marks(); t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     const c = chatFor(t.sid);
     if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
     if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -137,7 +139,7 @@ const App = (() => {
     t.since = new Date().toISOString();
     /* a model that can see is shown the pictures; one that can't is asked not to open them, since many providers refuse the whole chat after that */
     const unseen = pictures.length && !visible ? ['<picture-note>The model in use may not be able to view pictures. Do not open the attached pictures with the Read tool; you only have their names and locations. Say so if the request depends on seeing them.</picture-note>'] : [];
-    host({ op: 'say', tab: t.id, texts: [...t.pending, text, ...unseen], pictures: visible ? pictures : [], sid: t.sid, title: t.title }); t.pending = [];
+    host({ op: 'say', tab: t.id, texts: [...t.pending, text, ...unseen], pictures: visible ? pictures : [], sid: t.sid, title: t.title }); t.pending = []; t.ranHere = (t.ranHere || []).filter(r => r.output === null);
     marks();
   }
   const interrupt = t => host({ op: 'interrupt', tab: t.id });
@@ -168,7 +170,7 @@ const App = (() => {
       for (const t of tabs.values()) {
         if (t.kind !== 'chat' || t.side || !t.sid) continue;
         const c = ChatView.chipOf(t);
-        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode };
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
       }
       const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats };
       const text = JSON.stringify(data);
@@ -496,7 +498,7 @@ const App = (() => {
     /* called by the Mac side for messages that came from the phone */
     /* opens a chat for the phone behind whatever the Mac is showing */
     remoteOpen(sid) {
-      const find = () => [...tabs.values()].find(x => x.sid === sid), old = find(), c = chatFor(sid);
+      const find = () => [...tabs.values()].find(x => x.sid === sid && !x.fork), old = find(), c = chatFor(sid);
       if (old) return old.kind === 'chat' ? old.mirror ? 'mirror' : 'ok' : 'terminal';
       if (!c) return 'closed';
       if (c.x) return 'moved';
@@ -507,16 +509,24 @@ const App = (() => {
       publishRemote();
       return find()?.mirror ? 'mirror' : 'ok';
     },
-    remoteStop(sid) { const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid); if (!t) return 'closed'; if (t.mirror) return 'mirror'; interrupt(t); return 'ok'; },
-    remoteSayBySid(sid, text) {
-      if (/^\/btw(\s|$)/i.test(text)) return 'btw';
-      const opened = this.remoteOpen(sid); if (opened !== 'ok') return opened;
-      const t = [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
-      if (!t) return 'closed';
-      if (t.mirror) return 'mirror';
-      if (t.busy) return 'busy';
-      submit(t, text, () => {});
-      return 'ok';
+    remoteStop(sid, agent) {
+      const t = remoteTab(sid); if (!t) return 'closed'; if (t.mirror) return 'mirror';
+      if (agent) return Agents.stop(t, agent) ? 'ok' : 'bad';
+      interrupt(t); return 'ok';
+    },
+    /* can this chat take a message from the phone, and which folder do its files belong in? */
+    remoteReady(sid, text) {
+      if (/^\/btw(\s|$)/i.test(text)) return { code: 'btw' };
+      const code = this.remoteOpen(sid), t = remoteTab(sid); if (code !== 'ok' || !t) return { code: code === 'ok' ? 'closed' : code };
+      if (!t.proc && !t.sure && chatFor(t.sid)?.live && !ran.has(t.sid)) return { code: 'elsewhere' };
+      return { code: 'ok', folder: t.cwd };
+    },
+    newVersion() { ask('A new version of Orrelis is installed', 'It starts working when Orrelis reopens. Your chats are kept, but anything Claude is doing right now stops.', [['Reopen now', () => host({ op: 'relaunch' })]]); },
+    remoteSayBySid(sid, text, files = []) {
+      const { code } = this.remoteReady(sid, text); if (code !== 'ok') return code;
+      const t = remoteTab(sid); let taken = false;
+      submit(t, ChatView.withFiles(text, files), () => { taken = true; }, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
+      return taken ? 'ok' : 'elsewhere';
     },
     /* the phone's setup, model and effort buttons: only values this chat's own pop-up offers are accepted */
     remoteTune(sid, patch) {
@@ -586,8 +596,10 @@ const App = (() => {
       const t = tabs.get(id); if (!t || t.kind !== 'chat') return;
       t.lastAt = Date.now(); t.quietTold = false; /* any word from Claude ends a quiet spell */
       /* a copy gets its own id; follow it */
-      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { t.sid = m.session_id; ran.add(t.sid); t.fork = false; if (t.forkName) { host({ op: 'rename', tab: t.id, sid: t.sid, name: t.forkName }); t.forkName = ''; } t.only = storeOf(setupOf(t.profile)); }
+      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { if (!t.fork) t.was = [...(t.was || []), t.sid]; t.sid = m.session_id; ran.add(t.sid); t.fork = false; if (t.forkName) { host({ op: 'rename', tab: t.id, sid: t.sid, name: t.forkName }); t.forkName = ''; } t.only = storeOf(setupOf(t.profile)); }
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
+      /* a queued message, or an agent reporting back, starts Claude again by itself */
+      if (!t.busy && m.type === 'stream_event' && !m.parent_tool_use_id && m.event?.type === 'message_start') { ChatView.busy(t, true); marks(); }
       if (m.type === 'result') { ChatView.busy(t, false); tally(t, m); }
       ChatView.live(t, m);
       if (['control_request', 'control_cancel_request', 'result'].includes(m.type)) marks();
@@ -596,6 +608,7 @@ const App = (() => {
       const t = tabs.get(id); if (!t) return; const el = t.log.querySelector(`[data-shell="${n}"]`); if (!el) return;
       el.insertAdjacentHTML('beforeend', `<details class="out${code ? ' bad' : ''}" open><summary>${code ? 'Did not work' : 'Result'}</summary><pre>${esc(output || '(no output)')}</pre></details>`);
       const command = el.querySelector('.run').textContent.slice(2);
+      t.ranHere = (t.ranHere || []).map(r => r.n === n ? { ...r, output: (output || '(no output)').slice(-3000), failed: !!code } : r); marks();
       t.pending.push(`<bash-input>${command}</bash-input>\n<bash-stdout>${output.slice(0, 8000)}</bash-stdout>`);
     },
     ended(id, code, why) {

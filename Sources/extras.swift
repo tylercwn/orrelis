@@ -314,7 +314,7 @@ extension Controller {
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
         let out = support.appendingPathComponent("outbox")
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        for file in files where file.pathExtension == "json" {
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where file.pathExtension == "json" { // oldest first
             guard let data = try? Data(contentsOf: file),
                   let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let id = m["id"] as? String, !id.isEmpty else { try? FileManager.default.removeItem(at: file); continue }
@@ -327,9 +327,11 @@ extension Controller {
                 }
             }
             // left over from when the app was closed: never act on it later by surprise
-            if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 60 { answer(false, "The Mac app was closed, so this was not sent."); continue }
+            if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 18 { // the phone gives up after 20 seconds, so never send later than that
+                answer(false, "The Mac app was closed, so this was not sent."); continue }
             let quiet = ["tune", "open", "stop"].contains { m[$0] as? Bool == true }
-            guard !text.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
+            let files = (m["files"] as? [String] ?? []).filter { isWord($0) && !$0.contains(".") }
+            guard !text.isEmpty || !files.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
                 guard let folder = m["folder"] as? String, folder.hasPrefix("/") else { answer(false, "No folder was given."); continue }
                 web.callAsyncJavaScript("return App.remoteNew(folder, profile, text)",
@@ -347,9 +349,10 @@ extension Controller {
                        "btw": "Side questions only work on the Mac.",
                        "mirror": "That chat is running in another window. Use that window.",
                        "busy": "Claude is still working in that chat. Try again when it stops.",
+                       "elsewhere": "This chat is also open in another window or in iTerm on the Mac. Close it there, then send again.",
                        "bad": "The Mac does not offer that choice for this chat."]
             if let what = ["open": "remoteOpen", "stop": "remoteStop"].first(where: { m[$0.key] as? Bool == true })?.value {
-                web.callAsyncJavaScript("return App.\(what)(sid)", arguments: ["sid": sid], in: nil, in: .page) { result in
+                web.callAsyncJavaScript("return App.\(what)(sid, agent)", arguments: ["sid": sid, "agent": m["agent"] as? String ?? ""], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", why[code] ?? "")
                 }
@@ -363,15 +366,68 @@ extension Controller {
                 }
                 continue
             }
-            web.callAsyncJavaScript("return App.remoteSayBySid(sid, text)", arguments: ["sid": sid, "text": text], in: nil, in: .page) { result in
-                let code = (try? result.get()) as? String ?? "closed"
-                answer(code == "ok", code == "ok" ? "Sent." : why[code] ?? "That did not work.")
+            // first whether this chat can take a message and where it lives, then its files, then the message itself
+            web.callAsyncJavaScript("return App.remoteReady(sid, text)", arguments: ["sid": sid, "text": text], in: nil, in: .page) { result in
+                let ready = (try? result.get()) as? [String: Any], code = ready?["code"] as? String ?? "closed"
+                guard code == "ok" else { return answer(false, why[code] ?? "That did not work.") }
+                guard let paths = self.bringIn(files, to: ready?["folder"] as? String ?? "") else { return answer(false, "The files could not be copied into this chat's folder.") }
+                self.web.callAsyncJavaScript("return App.remoteSayBySid(sid, text, files)", arguments: ["sid": sid, "text": text, "files": paths], in: nil, in: .page) { result in
+                    let code = (try? result.get()) as? String ?? "closed"
+                    answer(code == "ok", code == "ok" ? "Sent." : why[code] ?? "That did not work.")
+                }
             }
         }
     }
 }
 
 extension Controller {
+    /// Moves photos and files that came from the phone into the chat's own folder. Nothing already there is ever replaced.
+    func bringIn(_ ids: [String], to chosen: String) -> [String]? {
+        if ids.isEmpty { return [] }
+        let manager = FileManager.default, folder = expanded(chosen)
+        guard isFolder(folder) else { return nil }
+        var paths: [String] = []
+        for id in ids {
+            let from = support.appendingPathComponent("uploads/\(id)")
+            guard let name = (try? manager.contentsOfDirectory(atPath: from.path))?.first else { return nil }
+            let stem = (name as NSString).deletingPathExtension, ending = (name as NSString).pathExtension
+            var to = URL(fileURLWithPath: folder).appendingPathComponent(name), n = 2
+            while manager.fileExists(atPath: to.path) {
+                to = URL(fileURLWithPath: folder).appendingPathComponent("\(stem) \(n)" + (ending.isEmpty ? "" : "." + ending))
+                n += 1
+            }
+            do { try manager.moveItem(at: from.appendingPathComponent(name), to: to) } catch { return nil }
+            try? manager.removeItem(at: from)
+            paths.append(to.path)
+        }
+        return paths
+    }
+
+    /// Keeps an installed phone page in step with the app; its server restarts itself when its file changes.
+    func updatePhonePage() {
+        let to = support.appendingPathComponent("remote"), from = resources.appendingPathComponent("remote")
+        guard FileManager.default.fileExists(atPath: to.appendingPathComponent("remote.py").path) else { return }
+        for name in ["scan.py", "index.html", "link.py", "remote.py"] { // the server last, so it starts again with the rest in place
+            guard let new = try? Data(contentsOf: from.appendingPathComponent(name)), new != (try? Data(contentsOf: to.appendingPathComponent(name))) else { continue }
+            try? new.write(to: to.appendingPathComponent(name), options: .atomic)
+        }
+    }
+
+    /// Copying a new version over the app does nothing until it is reopened, so say so.
+    func noticeNewVersion() {
+        guard !toldOfUpdate, let file = Bundle.main.executablePath, let changed = (try? FileManager.default.attributesOfItem(atPath: file))?[.modificationDate] as? Date,
+              let mine = builtAt, changed != mine else { return }
+        toldOfUpdate = true
+        call("App.newVersion()")
+    }
+    func relaunch() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "n=0; while kill -0 \"$1\" 2>/dev/null && [ $n -lt 600 ]; do sleep 0.3; n=$((n+1)); done; kill -0 \"$1\" 2>/dev/null || open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
     /// Another full window of the app: the same chats on disk, its own layout and its own running chats.
     func newWindow() {
         let next = (Int(windowNumber) ?? 1) + 1
@@ -398,10 +454,12 @@ extension Controller {
 
     private func liveFile(_ sid: String) -> URL { support.appendingPathComponent("live/\(sid).json") }
 
-    /// While another window of Orrelis is open, the reply being written is kept in a private file that window can read. It goes when the reply ends.
+    /// While another window of Orrelis or the phone page is open, the reply being written is kept in a private file that window can read. It goes when the reply ends.
     func shareLive(_ m: [String: Any]) {
         guard let sid = m["sid"] as? String, isUUID(sid) else { return }
-        let file = liveFile(sid), others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").count > 1
+        let seen = (try? FileManager.default.attributesOfItem(atPath: support.appendingPathComponent("phone-seen").path))?[.modificationDate] as? Date
+        let phone = seen.map { Date().timeIntervalSince($0) < 20 } ?? false // the phone page has this open
+        let file = liveFile(sid), others = phone || NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").count > 1
         guard others, m["done"] as? Bool != true else { try? FileManager.default.removeItem(at: file); return }
         let folder = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

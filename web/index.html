@@ -521,7 +521,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
   <div class="row3"><textarea id="sideBox" rows="1" placeholder="Ask something on the side" aria-label="Side question"></textarea><button type="button" class="primary" id="sideSend">Send</button></div>
 </form></dialog>
 <dialog id="dlgAgent" aria-labelledby="agentTitle" style="width:min(900px,94vw)"><form method="dialog">
-  <div class="headline" style="margin:0"><button type="button" class="plain" id="agentBack" hidden>Back</button><div class="grow"><h2 id="agentTitle" class="clip" style="font-size:19px"></h2><p id="agentAbout" class="soft small"></p></div><button class="plain" value="done">Close</button></div>
+  <div class="headline" style="margin:0"><button type="button" class="plain" id="agentBack" hidden>Back</button><div class="grow"><h2 id="agentTitle" class="clip" style="font-size:19px"></h2><p id="agentAbout" class="soft small"></p></div><button type="button" class="plain" id="agentStop" hidden>Stop agent</button><button class="plain" value="done">Close</button></div>
   <div id="agentBody"></div>
 </form></dialog>
 <div id="toast" role="status" hidden></div>

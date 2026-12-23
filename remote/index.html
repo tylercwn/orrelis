@@ -74,6 +74,25 @@
   .msg p { margin:0; white-space:pre-wrap; word-break:break-word; }
   .msg .gear { color:#b9b3d6; font:12px "SF Mono",Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
 
+  .msg .files { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } .msg .files span { background:rgba(255,255,255,.09); border-radius:8px; padding:4px 9px; font-size:12.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .msg code { font:13px "SF Mono",Menlo,monospace; background:rgba(255,255,255,.08); border-radius:5px; padding:1px 4px; }
+  .msg.wait { opacity:.65; } .msg .state { font-size:11.5px; color:var(--soft); margin-top:4px; }
+  .now { color:var(--soft); font-size:13px; text-align:center; padding:4px; animation:pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.4; } }
+  .lamp { flex:none; width:9px; height:9px; border-radius:50%; background:var(--c); } .lamps { flex:none; display:flex; gap:6px; }
+
+  /* helper agents: a box each, above the text box */
+  #agents { display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; scrollbar-width:none; } #agents:empty { display:none; } #agents::-webkit-scrollbar { display:none; }
+  .agent { flex:none; display:flex; align-items:center; gap:9px; width:200px; min-height:48px; padding:6px 12px; text-align:left; border:1px solid var(--line); border-radius:12px; background:#1a1a24; }
+  .agent.running { border-color:#5d4fae; } .agent .grow b, .agent .grow small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .agent b { font-size:13.5px; } .agent small { color:var(--soft); font-size:12px; }
+  .agent .lamp { --c:#7ee2a8; } .agent.running .lamp { --c:var(--accent); animation:pulse 1.3s ease-in-out infinite; } .agent.failed .lamp { --c:var(--no); } .agent.stopped .lamp { --c:var(--soft); }
+  #sheetBody .agent { width:100%; margin-bottom:6px; } #sheetBody .msgs { padding-bottom:10px; }
+
+  /* photos and files waiting to go */
+  #tray { display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; } #tray:empty { display:none; }
+  .file { flex:none; position:relative; display:flex; align-items:center; gap:8px; max-width:200px; height:52px; padding:0 44px 0 6px; border:1px solid var(--line); border-radius:12px; background:#1a1a24; font-size:12.5px; }
+  .file img { width:40px; height:40px; object-fit:cover; border-radius:8px; } .file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .file.bad { border-color:#7a3333; }
+  .file button { position:absolute; right:0; top:0; width:44px; height:50px; border:0; background:none; color:var(--soft); font-size:20px; }
+
   /* composer: setup, model and effort sit above the text box */
   #composer { position:fixed; left:0; right:0; bottom:0; z-index:4; padding:8px 12px calc(10px + env(safe-area-inset-bottom)); background:rgba(11,11,17,.95); backdrop-filter:blur(12px); border-top:1px solid var(--line); }
   #composer[hidden] { display:none; }
@@ -92,7 +111,8 @@
   #hint { font-size:12px; color:var(--warn); margin:0 2px 7px; }
   #hint:empty { display:none; }
   .reply { display:flex; gap:8px; }
-  .reply textarea { flex:1; min-height:46px; max-height:120px; resize:none; border-radius:12px; border:1px solid var(--line); background:#15151d; color:var(--ink); padding:11px 12px; font:16px/1.35 -apple-system; }
+  .reply textarea { flex:1; min-height:46px; max-height:120px; resize:none; border-radius:12px; border:1px solid var(--line); background:#15151d; color:var(--ink); padding:11px 12px; font:16px/1.35 -apple-system,system-ui,sans-serif; }
+  .reply #plusBtn { min-width:46px; background:var(--card); border:1px solid var(--line); font-size:24px; font-weight:400; line-height:1; }
   .reply button { min-width:64px; min-height:46px; border-radius:12px; border:0; background:var(--accent); color:#fff; font-weight:600; font-size:15px; }
 
   /* bottom sheet for picking a setup, model or effort */
@@ -116,7 +136,7 @@
 
   #toast { position:fixed; z-index:20; left:50%; bottom:calc(var(--comp) + 18px); transform:translateX(-50%); max-width:86vw; background:#2a2840; border:1px solid #4a4670; border-radius:12px; padding:10px 14px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .2s; }
   #toast.on { opacity:1; }
-  @media (prefers-reduced-motion: reduce) { #drawer, #sheet, #scrim, #scrim2, #toast { transition:none; } }
+  @media (prefers-reduced-motion: reduce) { #drawer, #sheet, #scrim, #scrim2, #toast { transition:none; } .now, .agent .lamp { animation:none !important; } }
 </style>
 </head>
 <body>
@@ -140,6 +160,7 @@
 
 <footer id="composer" hidden>
   <div id="askBox"></div>
+  <div id="agents" role="group" aria-label="Agents"></div>
   <div class="chips" id="chips">
     <button class="chip" data-chip="profile" aria-label="Setup"><span id="cSetup">Setup</span></button>
     <button class="chip" data-chip="model" aria-label="Model"><span id="cModel">Model</span></button>
@@ -149,7 +170,8 @@
   </div>
   <div id="hint"></div>
   <div id="slash" role="group" aria-label="Commands" hidden></div>
-  <div class="reply"><textarea id="sayBox" placeholder="Message Claude, or / for commands" rows="1" aria-label="Message"></textarea><button id="stopBtn" hidden>Stop</button><button id="sayBtn">Send</button></div>
+  <div id="tray"></div>
+  <div class="reply"><button id="plusBtn" aria-label="Add photos or files">+</button><input type="file" id="pickFiles" multiple hidden><textarea id="sayBox" placeholder="Message Claude" rows="1" aria-label="Message"></textarea><button id="stopBtn" hidden>Stop</button><button id="sayBtn">Send</button></div>
 </footer>
 
 <div id="scrim2"></div>
@@ -178,10 +200,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
 async function result(id) {
   let r = { ok: null };
-  for (let i = 0; i < 20 && r.ok === null; i++) { await sleep(1000); r = await api('/api/result?id=' + encodeURIComponent(id)); }
+  for (let i = 0; i < 40 && r.ok === null; i++) { await sleep(500); r = await api('/api/result?id=' + encodeURIComponent(id)); }
   return r.ok === null ? { ok: false, why: 'Your Mac did not answer. Is Orrelis open on it?' } : r;
 }
 const chatInfo = sid => data.state.chats[sid] || null;
+/* the same dots as on the Mac: purple for Claude, blue for other models, fainter when older; orange or red when it used a browser */
+const dots = c => `<span class="lamps"><i class="lamp" style="--c:${/^claude/.test(c.m || '') ? '#a584ff' : '#4f9dff'};opacity:${c.d < 1 ? 1 : c.d < 7 ? .78 : c.d < 30 ? .5 : .24}"></i>${c.web === 'chrome' ? '<i class="lamp" style="--c:#ff9f0a"></i>' : c.web === 'playwright' ? '<i class="lamp" style="--c:#ff453a"></i>' : ''}</span>`;
 const effortName = v => (data.state.efforts.find(e => e[0] === (v || '')) || ['', 'Usual'])[1];
 
 /* ---------- sidebar ---------- */
@@ -196,7 +220,7 @@ function paintDrawer() {
   const asks = data.approvals.map(a => `<button class="srow ask" data-jump="home"><span class="grow"><b>${esc(a.title || 'A chat')}</b><span class="meta">Needs you: ${esc(a.text || '')}</span></span></button>`).join('');
   const groups = data.projects.map(p => {
     const list = p.chats.filter(c => !q || `${c.t} ${c.f} ${p.p}`.toLowerCase().includes(q));
-    return list.length ? `<h2>${esc(p.p)}</h2>` + list.map(c => `<button class="srow ${view.sid === c.sid ? 'on' : ''}" data-sid="${esc(c.sid)}"><span class="grow"><b>${esc(c.t)}</b><span class="meta">${esc(c.f)} · ${esc(when(c.d))}</span></span>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</button>`).join('') : '';
+    return list.length ? `<h2>${esc(p.p)}</h2>` + list.map(c => `<button class="srow ${view.sid === c.sid ? 'on' : ''}" data-sid="${esc(c.sid)}">${dots(c)}<span class="grow"><b>${esc(c.t)}</b><span class="meta">${esc(c.f)} · ${esc(when(c.d))}</span></span>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</button>`).join('') : '';
   }).join('');
   $('#dlist').innerHTML = (asks && !q ? '<h2>Needs you</h2>' + asks : '') + (groups || '<p class="empty">No chats found.</p>');
 }
@@ -219,7 +243,7 @@ function paintHome() {
   const asks = data.approvals.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">${esc(a.title || 'A chat')} needs you</div><div class="soft">${esc(a.text || '')}</div><div class="row"><button class="ok" data-answer="allow">Allow</button><button class="no" data-answer="deny">Deny</button></div></article>`).join('');
   const quiet = data.stalled.map(s => `<article class="card stall"><div class="title">${esc(s.title || 'A chat')} is quiet</div><div class="soft">No reply for ${Math.round((s.quiet || 0) / 60)} min. Your Mac may be showing a permission request for this chat. It waits until you answer it there.</div></article>`).join('');
   const recent = data.projects.flatMap(p => p.chats).sort((a, b) => a.d - b.d).slice(0, 8);
-  const rows = recent.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}"><div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</div>`).join('');
+  const rows = recent.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}">${dots(c)}<div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</div>`).join('');
   main.innerHTML = (asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '')
     + '<h2>Recent chats</h2>' + (rows || '<p class="empty">No chats found.</p>')
     + '<p class="note">The menu at the top left has every chat. The logo brings you back here.</p>';
@@ -232,7 +256,7 @@ function home() {
 
 /* ---------- a chat ---------- */
 async function openChat(sid) {
-  drawer(false); view = { name: 'chat', sid }; lastMsgs = '';
+  drawer(false); view = { name: 'chat', sid, stamp: 0 }; lastMsgs = ''; askKey = ''; $('#agents').innerHTML = ''; $('#hint').textContent = ''; tray = []; paintTray();
   $('#composer').hidden = false; $('#sayBox').value = ''; slash();
   const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {};
   $('#headName').textContent = t.t || 'Chat';
@@ -240,8 +264,41 @@ async function openChat(sid) {
   paintComposer();
   await loadMessages(sid, true);
   clearInterval(msgT);
-  msgT = setInterval(() => { if (document.visibilityState === 'visible' && view.name === 'chat' && !$('#sheet').classList.contains('on')) { loadMessages(view.sid, false); refresh(); } }, 5000);
+  let beat = 0; msgT = setInterval(() => { if (document.visibilityState !== 'visible' || view.name !== 'chat') return; follow(); if (++beat % 6 === 0) refresh(); }, 1000);
 }
+/* once a second: the reply being written, the agents and anything waiting. The whole chat is only reloaded when it changed. */
+let following = false;
+async function follow() {
+  if (following) return; following = true;
+  try {
+    const sid = view.sid, n = await api('/api/now?sid=' + encodeURIComponent(sid));
+    if (view.name !== 'chat' || view.sid !== sid) return;
+    $('#live').classList.remove('off');
+    if (n.moved) { view.sid = n.moved; view.stamp = 0; for (const p of pending) if (p.sid === sid) p.sid = n.moved; return; } /* the Mac carried the chat on as a copy */
+    if (n.chat) { if (!n.chat.busy && view.wasBusy) view.sentAt = 0; view.wasBusy = n.chat.busy; data.state.chats[sid] = n.chat; }
+    data.approvals = [...data.approvals.filter(a => a.sid !== sid), ...n.approvals]; badge();
+    if (n.stamp !== view.stamp) { await loadMessages(sid, false); view.stamp = n.stamp; }
+    if (view.sid === sid) { view.now = n; paintTail(); paintComposer(); }
+  } catch (e) { $('#live').classList.add('off'); } finally { following = false; }
+}
+/* below the saved messages: what you just sent, commands you ran, and the reply as it is written */
+let pending = [];
+const mine = list => list.filter(m => m.who === 'You').map(m => m.text);
+function paintTail() {
+  const box = $('#tail'); if (!box) return;
+  const info = chatInfo(view.sid), n = view.now || {}, said = view.said || [];
+  pending = pending.filter(p => p.sid !== view.sid || !(said.filter(s => s === p.text).length > p.before || (p.sent && Date.now() - p.at > 60000 && !info?.busy)));
+  const html = (info?.ran || []).map(r => `<div class="msg you"><div class="who">You ran</div><div class="gear">! ${esc(r.command)}</div><div class="gear">${r.output === null ? 'Running…' : esc(r.output)}</div></div>`).join('')
+    + pending.filter(p => p.sid === view.sid).map(p => `<div class="msg you ${p.sent ? '' : 'wait'}"><div class="who">You</div><p>${esc(p.text)}</p>${fileList(p.names)}<div class="state">${p.sent ? 'Sent' : 'Sending…'}</div></div>`).join('')
+    + (n.text ? `<div class="msg claude"><div class="who">Claude</div><p>${rich(n.text)}</p></div>` : '')
+    + (working() ? `<div class="now">${esc(n.status || 'Working')}…</div>` : '');
+  if (box.shown === html) return;
+  const near = innerHeight + scrollY >= document.body.scrollHeight - 90;
+  box.innerHTML = html; box.shown = html;
+  if (near) scrollTo(0, document.body.scrollHeight);
+}
+const fileList = names => names?.length ? `<div class="files">${names.map(f => `<span>${esc(f.split('/').pop())}</span>`).join('')}</div>` : '';
+const working = () => !!chatInfo(view.sid)?.busy || Date.now() - (view.sentAt || 0) < 8000; /* the Mac takes a moment to say it has started */
 async function loadMessages(sid, jump) {
   const h = await api('/api/history?sid=' + encodeURIComponent(sid) + '&limit=200');
   if (view.name !== 'chat' || view.sid !== sid) return;
@@ -249,23 +306,37 @@ async function loadMessages(sid, jump) {
   if (key === lastMsgs) return;
   lastMsgs = key;
   const near = jump || innerHeight + scrollY >= document.body.scrollHeight - 90;
-  const blocks = content => {
-    if (typeof content === 'string') content = [{ type: 'text', text: content }];
-    return (content || []).map(b => b && b.type === 'text' ? words(b.text) : b && b.type === 'tool_use' ? { gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` } : null).filter(Boolean);
-  };
-  const list = [];
-  for (const item of (h.items || []).filter(i => !i.isMeta && !i.isCompactSummary)) for (const b of blocks(item.content)) list.push({ ...b, who: item.type === 'user' ? 'You' : (b.who || 'Claude') });
-  $('#msgs').innerHTML = list.length ? list.map(m => m.gear
-    ? `<div class="msg claude"><div class="who">Tool</div><div class="gear">${esc(m.gear)}</div></div>`
-    : `<div class="msg ${m.who === 'You' ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><p>${esc(m.text || '')}</p></div>`).join('') : '<p class="empty">No messages yet.</p>';
+  const list = messages(h.items || []); view.said = mine(list);
+  $('#msgs').innerHTML = (list.map(bubble).join('') || '<p class="empty">No messages yet.</p>') + '<div class="msgs" id="tail"></div>';
+  paintTail();
   if (near) window.scrollTo(0, document.body.scrollHeight);
 }
+/* saved messages as simple bubbles; also used for what an agent did */
+function messages(items, results) {
+  const list = [];
+  for (const item of items.filter(i => !i.isMeta && !i.isCompactSummary)) {
+    const content = typeof item.content === 'string' ? [{ type: 'text', text: item.content }] : item.content || [];
+    for (const b of content) {
+      if (b?.type === 'text') { const w = words(b.text); if (w) list.push({ who: item.type === 'user' ? 'You' : 'Claude', ...w }); }
+      else if (b?.type === 'tool_use') list.push(b.name === 'Bash' ? { who: 'Command', gear: '$ ' + (b.input?.command || '') } : { who: 'Tool', gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` });
+      else if (results && b?.type === 'tool_result') { const t = typeof b.content === 'string' ? b.content : (b.content || []).map(x => x.text || '').join('\n'); if (t.trim()) list.push({ who: b.is_error ? 'Did not work' : 'Result', gear: t.trim().slice(0, 1500) }); }
+    }
+  }
+  return list;
+}
+/* bold, code and headings; everything else stays as written */
+const rich = t => esc(t || '').replace(/^#{1,6} +(.+)$/gm, '<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
+const bubble = m => m.gear !== undefined ? `<div class="msg ${m.you ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><div class="gear">${esc(m.gear)}</div></div>`
+  : `<div class="msg ${m.who === 'Claude' ? 'claude' : 'you'}"><div class="who">${esc(m.who)}</div><p>${m.who === 'Claude' ? rich(m.text) : esc(m.text || '')}</p>${fileList(m.files)}</div>`;
 /* Claude Code's own notes are left out, and a command shows as you typed it */
 function words(text) {
   const s = String(text || '').trim(), tag = n => s.match(new RegExp(`<${n}>([\\s\\S]*?)</${n}>`))?.[1];
   if (tag('command-name') !== undefined) return { text: `${tag('command-name')} ${tag('command-args') || ''}`.trim() };
+  if (tag('bash-input') !== undefined) return { who: 'You ran', you: true, gear: `! ${tag('bash-input')}\n${tag('bash-stdout') || ''}`.trim() };
   if (tag('local-command-stdout')) return { text: tag('local-command-stdout') };
-  return !s || s.startsWith('<') || s.startsWith('Caveat:') ? null : { text: s };
+  if (!s || s.startsWith('<') || s.startsWith('Caveat:')) return null;
+  const at = s.match(/(?:^|\n\n)\[Attached files\]\n((?:\/[^\n]+(?:\n|$))+)$/);
+  return at ? { text: s.slice(0, at.index), files: at[1].trim().split('\n') } : { text: s };
 }
 let askKey = '';
 function paintAsk() {
@@ -276,7 +347,7 @@ function paintAsk() {
 function paintComposer() {
   if (view.name !== 'chat') return;
   const info = chatInfo(view.sid), usable = !info?.mirror; /* a chat that is not open is opened on the Mac when you first use it */
-  paintAsk();
+  paintAsk(); paintAgents(info?.agents || []);
   $('#cSetup').textContent = info ? info.setup || 'Setup' : 'Setup';
   $('#cModel').textContent = info ? info.short || 'Model' : 'Model';
   $('#cEffort').textContent = 'Effort: ' + (info ? effortName(info.effort) : 'Usual');
@@ -284,16 +355,65 @@ function paintComposer() {
   document.querySelectorAll('.chip').forEach(b => { b.disabled = !usable; b.classList.toggle('dim', !usable); });
   const box = $('#sayBox');
   box.disabled = !usable;
-  box.placeholder = info?.mirror ? 'Running in another Mac window' : info?.busy ? 'Claude is working…' : 'Message Claude, or / for commands';
-  $('#sayBtn').disabled = !usable || sending; $('#sayBtn').hidden = !!info?.busy && usable; $('#stopBtn').hidden = !info?.busy || !usable;
-  $('#hint').textContent = info?.mirror ? 'This chat is running in another Mac window.' : '';
+  box.placeholder = info?.mirror ? 'Running in another Mac window' : working() ? 'Claude is working…' : 'Message Claude';
+  $('#plusBtn').disabled = !usable; paintSend();
+  if (info?.mirror) $('#hint').textContent = 'This chat is running in another Mac window.';
+  else if (info?.sees === false && tray.some(f => f.picture)) $('#hint').textContent = `${info.modelName || 'This model'} can’t see pictures. It will only get their names. You can change the model above.`;
+}
+/* Stop sits where Send is while Claude works; as soon as there is something to send, Send comes back */
+function paintSend() {
+  const usable = !chatInfo(view.sid)?.mirror, draft = !!$('#sayBox').value.trim() || tray.length > 0, stopping = usable && working() && !draft;
+  $('#stopBtn').hidden = !stopping; $('#sayBtn').hidden = stopping;
+  $('#sayBtn').disabled = !usable || sending || tray.some(f => !f.id);
+}
+
+/* ---------- helper agents ---------- */
+const SAY = { running: 'Working', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
+const agentAbout = a => [SAY[a.state], a.type, a.steps ? a.steps + (a.steps === 1 ? ' step' : ' steps') : ''].filter(Boolean).join(', ');
+const agentBox = a => `<button class="agent ${esc(a.state)}" data-agent="${esc(a.key || a.id)}"><i class="lamp"></i><span class="grow"><b>${esc(a.desc)}</b><small>${esc(a.state === 'running' && a.last ? a.last : agentAbout(a))}</small></span></button>`;
+function paintAgents(list) { const box = $('#agents'), html = list.map(agentBox).join(''); if (box.shown !== html) { const x = box.scrollLeft; box.innerHTML = html; box.shown = html; box.scrollLeft = x; } }
+let agent = null;
+function openAgent(key, desc) {
+  agent = { sid: view.sid, key, next: 0, html: '' }; sheetKind = 'agent'; $('#sheetFind').hidden = true;
+  $('#sheetTitle').textContent = desc; $('#sheetBody').innerHTML = '<p class="empty">Reading what this agent has done…</p>'; sheet(true); readAgent(agent);
+}
+async function readAgent(a) {
+  while (agent === a && sheetKind === 'agent') {
+    let r; try { r = await api(`/api/agent?sid=${a.sid}&key=${encodeURIComponent(a.key)}&from=${a.next}`); } catch (e) { r = null; }
+    if (agent !== a || sheetKind !== 'agent') return;
+    const known = chatInfo(a.sid)?.agents?.find(x => x.key === a.key), body = $('#sheetBody');
+    if (r?.team) body.innerHTML = r.team.map(agentBox).join('') || '<p class="empty">The team has not started any agents yet.</p>';
+    else if (r && !r.missing) {
+      const low = body.scrollHeight - body.scrollTop - body.clientHeight < 60 && a.next > 0;
+      a.html += messages(r.items, true).map(m => bubble(m.who === 'You' ? { ...m, who: 'Instructions' } : m)).join(''); a.next = r.total; if (known?.state === 'running') r.state = 'running'; /* the chat knows better than the file, which can be quiet for a while */
+      const stoppable = known?.stop && r.state === 'running', html = `<p class="note">${esc(agentAbout(r))}</p>${stoppable ? '<div class="row" style="margin:0 0 12px"><button class="no" data-stopagent>Stop this agent</button></div>' : ''}<div class="msgs">${a.html}</div>`;
+      if (a.shown !== html) { const at = body.scrollTop; body.innerHTML = html; a.shown = html; body.scrollTop = low ? body.scrollHeight : at; }
+      if (r.state !== 'running') return;
+    } else if (r) body.innerHTML = '<p class="empty">Nothing is recorded for this agent yet.</p>';
+    await sleep(1500);
+  }
+}
+
+/* ---------- photos and files ---------- */
+let tray = [];
+function paintTray() {
+  $('#tray').innerHTML = tray.map((f, i) => `<div class="file ${f.why ? 'bad' : ''}">${f.src ? `<img src="${f.src}" alt="">` : ''}<span>${esc(f.why || (f.id ? f.name : 'Uploading…'))}</span><button data-unfile="${i}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
+  paintComposer();
+}
+function addFiles(files) {
+  for (const file of [...files].slice(0, 10 - tray.length)) {
+    const f = { name: file.name || 'Photo.jpg', picture: /^image\//.test(file.type), src: /^image\//.test(file.type) ? URL.createObjectURL(file) : '' }; tray.push(f);
+    if (file.size > 50e6) { f.why = 'Over 50 MB'; continue; }
+    fetch('/api/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: file }).then(async r => { const got = await r.json(); if (!r.ok) throw new Error(got.error); f.id = got.id; f.name = got.name; }).catch(() => { f.why = 'Did not upload'; }).finally(paintTray);
+  }
+  paintTray();
 }
 
 /* ---------- pick a setup, model or effort ---------- */
 function sheet(on) {
   $('#sheet').classList.toggle('on', on); $('#scrim2').classList.toggle('on', on);
   $('#sheet').setAttribute('aria-hidden', String(!on));
-  if (!on) sheetKind = '';
+  if (!on) { sheetKind = ''; agent = null; }
 }
 const opt = (kind, value, name, small, selected) => `<button class="opt ${selected ? 'on' : ''}" data-pick="${kind}" data-value="${esc(value)}"><span class="grow"><b>${esc(name)}</b>${small ? `<small>${esc(small)}</small>` : ''}</span></button>`;
 /* the controls need the chat open on the Mac; this opens it there, behind whatever it is showing */
@@ -344,7 +464,7 @@ function paintSheet() {
   }
 }
 async function pick(kind, value) {
-  if (kind === 'command') { sheet(false); $('#sayBox').value = `/${value} `; slash(); $('#sayBox').focus(); return; }
+  if (kind === 'command') { sheet(false); $('#sayBox').value = `/${value} `; slash(); paintSend(); $('#sayBox').focus(); return; }
   const sid = view.sid; sheet(false);
   const key = kind === 'profile' ? 'profile' : kind;
   const sent = await api('/api/tune', { sid, [key]: value });
@@ -364,19 +484,26 @@ function slash() {
 let sending = false;
 async function stop() {
   $('#stopBtn').disabled = true;
+  while (sending) await sleep(100); /* the message has to reach Claude before it can be stopped */
   const r = await result((await api('/api/stop', { sid: view.sid })).id);
-  $('#stopBtn').disabled = false; toast(r.ok ? 'Stopped.' : r.why || 'The Mac could not stop it.'); await refresh();
+  $('#stopBtn').disabled = false; if (r.ok) view.sentAt = 0; toast(r.ok ? 'Stopped.' : r.why || 'The Mac could not stop it.'); await refresh();
 }
 async function send() {
-  const text = $('#sayBox').value.trim(); if (!text || sending || view.name !== 'chat' || chatInfo(view.sid)?.busy) return;
-  const sid = view.sid; sending = true;
-  $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; $('#sayBtn').disabled = true; slash();
+  const text = $('#sayBox').value.trim(), files = tray, here = view;
+  if ((!text && !files.length) || sending || view.name !== 'chat' || files.some(f => !f.id)) return;
+  const shell = text.startsWith('!'), note = { sid: view.sid, text, names: files.map(f => f.name), at: Date.now(), before: (view.said || []).filter(s => s === text).length };
+  sending = true; pending.push(note); if (!shell) view.sentAt = Date.now();
+  $('#hint').textContent = ''; $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; tray = []; paintTray(); slash(); paintTail(); scrollTo(0, document.body.scrollHeight);
   let r;
-  try { r = await result((await api('/api/say', { sid, text })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  try { r = await result((await api('/api/say', { sid: note.sid, text, files: files.map(f => f.id) })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
   sending = false;
-  if (r.ok === false) { if (view.sid === sid && !$('#sayBox').value) $('#sayBox').value = text; toast(r.why || 'The Mac could not take that.'); }
-  await refresh(); paintComposer();
-  if (r.ok && view.sid === sid) loadMessages(sid, true);
+  if (r.ok) { note.sent = true; if (shell) pending = pending.filter(p => p !== note); else if (view === here) here.sentAt = Date.now(); }
+  else { /* nothing is lost: it all goes back in the box, with the reason above it */
+    pending = pending.filter(p => p !== note); here.sentAt = 0;
+    if (view === here) { $('#sayBox').value = [text, $('#sayBox').value].filter(Boolean).join('\n'); tray = [...files, ...tray]; paintTray(); $('#hint').textContent = 'Not sent. ' + (r.why || 'The Mac could not take that.'); }
+    else toast('Not sent. ' + (r.why || ''));
+  }
+  if (view === here) { paintTail(); paintComposer(); follow(); }
 }
 async function compose() {
   drawer(false); clearInterval(msgT); view = { name: 'new' };
@@ -410,6 +537,15 @@ $('#dlist').addEventListener('click', e => {
   const row = e.target.closest('[data-sid]'); if (row) openChat(row.dataset.sid);
 });
 $('#chips').addEventListener('click', e => { const c = e.target.closest('[data-chip]'); if (c && !c.disabled) openSheet(c.dataset.chip); });
+$('#agents').addEventListener('click', e => { const b = e.target.closest('[data-agent]'); if (b) openAgent(b.dataset.agent, b.querySelector('b').textContent); });
+$('#sheetBody').addEventListener('click', async e => {
+  const b = e.target.closest('[data-agent]'); if (b) return openAgent(b.dataset.agent, b.querySelector('b').textContent);
+  const s = e.target.closest('[data-stopagent]'); if (!s || !agent) return; s.disabled = true;
+  const r = await result((await api('/api/stop', { sid: agent.sid, agent: agent.key })).id); toast(r.ok ? 'Stopping this agent.' : r.why || 'The Mac could not stop it.');
+});
+$('#plusBtn').addEventListener('click', () => $('#pickFiles').click());
+$('#pickFiles').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+$('#tray').addEventListener('click', e => { const b = e.target.closest('[data-unfile]'); if (b) { tray = tray.filter((f, i) => i !== +b.dataset.unfile); $('#hint').textContent = ''; paintTray(); } });
 $('#sheetBody').addEventListener('click', e => { const o = e.target.closest('[data-pick]'); if (o) pick(o.dataset.pick, o.dataset.value); });
 async function answerCard(e) {
   const answer = e.target.closest('[data-answer]');
@@ -431,7 +567,7 @@ $('#sayBtn').addEventListener('click', send);
 $('#stopBtn').addEventListener('click', stop);
 $('#slash').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) pick('command', b.dataset.cmd); });
 $('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-$('#sayBox').addEventListener('input', e => { slash(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
+$('#sayBox').addEventListener('input', e => { slash(); paintSend(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
 new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').hidden ? 0 : $('#composer').offsetHeight) + 'px')).observe($('#composer'));
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible' && view.name === 'home') refresh(); }, 5000);

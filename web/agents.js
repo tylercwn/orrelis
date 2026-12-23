@@ -50,6 +50,7 @@ const Agents = (() => {
     }
     if (m.type !== 'system' || !/^task_/.test(m.subtype || '')) return false;
     const h = helpers(t).get(m.tool_use_id); if (!h) return true;
+    if (m.task_id) h.task = m.task_id;
     if (m.subtype === 'task_progress') h.steps = Math.max(h.steps, m.usage?.tool_uses || 0);
     if (m.subtype === 'task_notification') h.state = m.status === 'completed' ? 'done' : m.status === 'failed' ? 'failed' : 'stopped';
     paint(t); return true;
@@ -71,6 +72,15 @@ const Agents = (() => {
   const settled = t => { for (const h of helpers(t).values()) if (h.state === 'running') h.state = 'stopped'; paint(t); };
   const cleared = t => { for (const h of helpers(t).values()) if (h.state !== 'running') h.recent = false; paint(t); };
 
+  /* stops one agent and leaves the chat and the others running */
+  function stop(t, key) {
+    const h = [...helpers(t).values()].find(x => x.key === key);
+    if (!h?.task || h.state !== 'running' || !t.proc) return false;
+    host({ op: 'stopAgent', tab: t.id, task: h.task }); return true;
+  }
+  /* the same row of boxes, for the phone */
+  const summary = t => [...helpers(t).values()].filter(h => h.state === 'running' || h.recent).map(h => ({ key: h.key, desc: h.desc, state: h.state, type: h.type, steps: h.steps, last: h.last, stop: !!h.task && h.state === 'running' }));
+
   /* ----- the pop-up ----- */
   const dlg = $('#dlgAgent');
   function soon(ms) { clearTimeout(timer); timer = setTimeout(fetchMore, ms); }
@@ -84,6 +94,7 @@ const Agents = (() => {
     const secs = f.started && f.ended ? Math.max(0, (new Date(f.ended) - new Date(f.started)) / 1000) : 0;
     const took = !secs ? '' : secs < 90 ? plural(Math.round(secs), 'second') : plural(Math.round(secs / 60), 'minute');
     $('#agentTitle').textContent = f.desc || 'Agent';
+    $('#agentStop').hidden = !(open?.h.task && f.state === 'running');
     $('#agentAbout').className = 'soft small ' + f.state;
     $('#agentAbout').innerHTML = `<i class="adot"></i>${esc([SAY[f.state], f.type, f.model && nice(f.model.split('/').pop()), f.steps && plural(f.steps, 'step'), took].filter(Boolean).join(', '))}`;
   }
@@ -124,9 +135,10 @@ const Agents = (() => {
     if (h) show(t, h, inside ? { h: open.h, back: open.back } : null);
   });
   $('#agentBack').addEventListener('click', () => { const t = App.tab(open?.tab), b = open?.back; if (t && b) show(t, b.h, b.back); });
+  $('#agentStop').addEventListener('click', () => { const t = App.tab(open?.tab); if (t && stop(t, open.h.key)) toast('Stopping this agent…'); });
   dlg.addEventListener('close', () => { clearTimeout(timer); open = null; });
 
   /* background agents, and another window's, are looked up while any is still going */
   setInterval(() => { const t = App.tab(App.active()); if (t?.kind === 'chat' && !document.hidden && [...helpers(t).values()].some(h => h.state === 'running')) ask(t); }, 4000);
-  return { isAgent, started, result, live, ask, listed, shown, settled, cleared, paint };
+  return { isAgent, started, result, live, ask, listed, shown, settled, cleared, paint, stop, summary };
 })();

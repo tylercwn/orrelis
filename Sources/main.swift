@@ -406,6 +406,8 @@ final class LinkPane: NSView, WKNavigationDelegate, WKUIDelegate {
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSplitViewDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow!
+    var toldOfUpdate = false
+    let builtAt = Bundle.main.executablePath.flatMap { (try? FileManager.default.attributesOfItem(atPath: $0))?[.modificationDate] as? Date }
     var web: WKWebView!
     var signIn: Process?
     var terminals: [String: Terminal] = [:]
@@ -483,7 +485,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.prices() }
         splash("Reading your chats…")
         refresh(first: true)
+        updatePhonePage()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            self?.noticeNewVersion()
             guard let self, self.ready, self.window.occlusionState.contains(.visible) else { return }
             self.refresh(first: false)
         }
@@ -747,6 +751,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             }
         case "agents", "agent": readHelpers(op, tab, m)
         case "live": shareLive(m)
+        case "stopAgent": if let task = m["task"] as? String, isWord(task) { chats[tab]?.control(["subtype": "stop_task", "task_id": task]) }
+        case "relaunch": relaunch()
         case "peek": peek(tab, m["sid"] as? String ?? "")
         case "open": open(tab, m)
         case "iterm": openInITerm(m)

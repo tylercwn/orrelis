@@ -6,9 +6,10 @@ address, and every request must carry the long random token from remote.json.
 Reading uses backend/scan.py; sending writes a small file to the app's inbox
 folder, and the Mac app runs the message in a chat that is already open.
 """
-import hmac, json, os, re, secrets, subprocess, sys, threading, time, uuid
+import hmac, json, os, re, secrets, shutil, subprocess, sys, threading, time, unicodedata, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 HOME = Path.home()
 SUPPORT = HOME / "Library/Application Support/Orrelis"
@@ -19,6 +20,7 @@ CONFIG = SUPPORT / "remote.json"
 COOKIE = "orrelis"
 OLD_COOKIE = "chatmander"  # phones linked before the app was renamed stay linked
 CACHE = {"projects": None, "at": 0}
+BIGGEST = 50_000_000  # bytes in one photo or file sent from the phone
 
 
 def config():
@@ -65,6 +67,50 @@ def history(sid, limit=200):
     return json.loads(out.stdout or "{}")
 
 
+def agents(sid, key, start):
+    """What one helper agent did, or the members of a team ("wf_..."), read by scan.py."""
+    env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"))
+    team = key.startswith("wf_")
+    args = ["agents", "--sid", sid] if team else ["agent", "--sid", sid, "--key", key, "--from", str(start)]
+    out = subprocess.run([sys.executable, str(SCAN)] + args, capture_output=True, text=True, timeout=60, env=env)
+    found = json.loads(out.stdout or '{"missing": true}')
+    return {"team": [a for a in found.get("agents", []) if a.get("run") == key]} if team else found
+
+
+def chat_stamp(sid, known={}):
+    """When a chat's file last changed, so the phone only reloads it when there is something new."""
+    if sid not in known:
+        router = HOME / ".claude-code-router/profiles"
+        found = list((HOME / ".claude/projects").glob(f"*/{sid}.jsonl")) + list(router.glob(f"*/claude/projects/*/{sid}.jsonl"))
+        if not found:
+            return 0
+        known[sid] = found[0]
+    try:
+        return known[sid].stat().st_mtime
+    except OSError:
+        known.pop(sid, None)
+        return 0
+
+
+def now_in(sid):
+    """The reply being written this second, the chat's buttons, its agents and anything waiting, in one small answer."""
+    (SUPPORT / "phone-seen").touch()  # the Mac app only shares a reply as it is written while something is looking
+    chats = read("remote-state.json", {}).get("chats", {})
+    moved = next((k for k, c in chats.items() if sid in (c.get("was") or [])), "") if sid not in chats else ""
+    file = SUPPORT / "live" / (sid + ".json")
+    live = read("live/" + sid + ".json", {}) if file.exists() and time.time() - file.stat().st_mtime < 60 else {}
+    return {"text": live.get("text", ""), "status": live.get("status", ""), "stamp": chat_stamp(sid), "chat": chats.get(sid), "moved": moved,
+            "approvals": [a for a in read("approvals.json", {}).get("list", []) if a.get("sid") == sid]}
+
+
+def safe_name(name):
+    """A plain file name: no folders, hidden files or odd characters."""
+    name = unicodedata.normalize("NFC", name).replace("\\", "/").split("/")[-1].replace(":", "-")
+    name = "".join(c for c in name if c.isprintable()).strip(" .")
+    stem, dot, ending = name.rpartition(".")
+    return (stem[:90] + dot + ending[:12] if dot else name[:90]) or "File from phone"
+
+
 def read(name, fallback):
     try:
         return json.loads((SUPPORT / name).read_text())
@@ -80,7 +126,7 @@ def setups():
 def put(folder, body):
     target = SUPPORT / folder
     target.mkdir(parents=True, exist_ok=True)
-    path = target / (uuid.uuid4().hex + ".json")
+    path = target / (f"{time.time_ns():016x}{uuid.uuid4().hex}.json")  # by name is by time: a Stop never overtakes its message
     part = path.with_suffix(".part")  # renamed when complete, so the app never picks up half a message
     part.write_text(json.dumps(dict(body, id=path.stem)))  # the app answers under this id
     part.chmod(0o600)
@@ -148,16 +194,54 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"setups": setups()})
         if path == "/api/state":
             return self.send(200, read("remote-state.json", {"setups": [], "providers": [], "efforts": [], "chats": {}}))
+        if path == "/api/now":
+            sid = re.sub(r"[^0-9a-fA-F-]", "", params.get("sid", ""))
+            return self.send(200, now_in(sid)) if sid else self.send(400, {"error": "sid"})
+        if path == "/api/agent":
+            sid, key = re.sub(r"[^0-9a-fA-F-]", "", params.get("sid", "")), re.sub(r"[^\w-]", "", params.get("key", "")).lstrip("-")
+            start = params.get("from", "0")
+            if not sid or not key or not start.isdigit():
+                return self.send(400, {"error": "agent"})
+            return self.send(200, agents(sid, key, int(start)))
         if path == "/api/result":
             name = re.sub(r"[^0-9a-f]", "", params.get("id", ""))
             file = SUPPORT / "outbox" / (name + ".json")
             return self.send(200, read("outbox/" + name + ".json", {"ok": None}) if file.exists() else {"ok": None})
         return self.send(404, {"error": "not found"})
 
+    def upload(self, name):
+        """Keeps one photo or file until its message is sent; the Mac app then moves it into the chat's folder."""
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 < size <= BIGGEST:
+            self.close_connection = True
+            return self.send(413, {"error": "That file is empty or over 50 MB."})
+        waiting = SUPPORT / "uploads"
+        waiting.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for old in waiting.iterdir():  # never sent, and more than a day old
+            if re.fullmatch(r"[0-9a-f]{32}", old.name) and time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        folder = waiting / uuid.uuid4().hex
+        folder.mkdir(mode=0o700)
+        file, left = folder / safe_name(name), size
+        with file.open("wb") as out:
+            while left:
+                part = self.rfile.read(min(left, 1 << 20))
+                if not part:
+                    break
+                out.write(part)
+                left -= len(part)
+        if left:  # the connection dropped part way
+            shutil.rmtree(folder, ignore_errors=True)
+            self.close_connection = True
+            return None
+        return self.send(200, {"id": folder.name, "name": file.name})
+
     def do_POST(self):
         if not self.allowed():
             return self.send(401, {"error": "token"})
-        length = min(int(self.headers.get("Content-Length") or 0), 20000)
+        if self.path.startswith("/api/upload?name="):
+            return self.upload(unquote(self.path.split("=", 1)[1].split("&")[0]))
+        length = min(int(self.headers.get("Content-Length") or 0), 40000)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -165,9 +249,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/say":
             text = str(body.get("text", ""))[:8000]
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
-            if not text.strip() or not sid:
+            files = [f for f in body.get("files") or [] if re.fullmatch(r"[0-9a-f]{32}", str(f))][:10]
+            if not (text.strip() or files) or not sid:
                 return self.send(400, {"error": "empty"})
-            return self.send(200, {"id": put("inbox", {"sid": sid, "text": text, "at": time.time()})})
+            return self.send(200, {"id": put("inbox", {"sid": sid, "text": text, "files": files, "at": time.time()})})
         if self.path == "/api/new":
             text = str(body.get("text", ""))[:8000]
             folder = str(body.get("folder", ""))
@@ -186,7 +271,8 @@ class Handler(BaseHTTPRequestHandler):
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             if not sid:
                 return self.send(400, {"error": "sid"})
-            return self.send(200, {"id": put("inbox", {self.path[5:]: True, "sid": sid, "at": time.time()})})
+            agent = re.sub(r"[^\w-]", "", str(body.get("agent", "")))
+            return self.send(200, {"id": put("inbox", {self.path[5:]: True, "sid": sid, "agent": agent, "at": time.time()})})
         if self.path == "/api/answer":
             v = body.get("v")
             if v not in ("allow", "deny") or not body.get("tab") or not body.get("request"):

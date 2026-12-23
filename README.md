@@ -91,7 +91,7 @@ Restart Orrelis after creating the file. Questions and plans still need the Mac;
 Open Orrelis once, then:
 
 ```sh
-# copies the page into Orrelis's folder and starts it; run it again after a reboot or an update
+# copies the page into Orrelis's folder and starts it; run it again after a reboot
 ./remote/start.sh
 
 # puts the full link (with the token) on the clipboard without printing it
@@ -103,7 +103,10 @@ The first run writes `remote.json` with the token, the port and the Tailscale ad
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
 - What the phone can do: tap the **menu button** for every chat, searchable, and the **Orrelis logo** to go home. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. Starting a new chat is limited to folders you already use.
 - Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
-- The server restarts itself when `remote.py` changes, so updating the files is enough.
+- While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. The reply appears as it is written.
+- **+** adds photos and files (up to 10, 50 MB each). They are moved into that chat's folder on the Mac and never replace a file: a second `notes.txt` becomes `notes 2.txt`.
+- Helper agents show as small boxes above the text box. Tap one to read what it is doing, or to stop it.
+- Once installed, the page updates itself when a new version of Orrelis opens.
 - What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
 - The server writes requests to no log; the token is never printed.
