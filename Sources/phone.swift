@@ -47,7 +47,7 @@ final class Phone: NSObject, URLSessionWebSocketDelegate {
             let id = Data(key.utf8).base64EncodedString()
             call(["title": row["title"] as? String ?? "Claude is waiting", "message": row["text"] as? String ?? "Approval needed",
                   "data": ["tag": tag, "group": "orrelis", "push": ["interruption-level": "time-sensitive"],
-                           "actions": [["action": "ORRELIS_ALLOW_" + id, "title": "Allow"],
+                           "actions": [["action": "ORRELIS_ALLOW_" + id, "title": "Allow", "authenticationRequired": true], // the phone has to be unlocked first
                                        ["action": "ORRELIS_DENY_" + id, "title": "Deny", "destructive": true]]]])
         }
         for (key, tag) in sent where !now.contains(key) {

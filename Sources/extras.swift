@@ -259,6 +259,12 @@ extension Controller {
     func publishApprovals(_ m: [String: Any]) {
         var body = m
         body["at"] = ISO8601DateFormatter().string(from: Date())
+        // every window writes this file: keep what other open windows are waiting for
+        let mine = Int(getpid()), others = ((readJSON("approvals.json") as? [String: Any])?["list"] as? [[String: Any]] ?? []).filter {
+            guard let pid = $0["pid"] as? Int, pid != mine else { return false }
+            return kill(pid_t(pid), 0) == 0
+        }
+        body["list"] = others + (m["list"] as? [[String: Any]] ?? []).map { $0.merging(["pid": mine]) { $1 } }
         if let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
             try? data.write(to: support.appendingPathComponent("approvals.json"), options: .atomic)
         }
@@ -288,14 +294,34 @@ extension Controller {
         let folder = support.appendingPathComponent("decisions")
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
         for file in files where file.pathExtension == "json" {
+            // a chat in another window: leave it for that window, but never let an old answer lie around
+            let written = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if let data = try? Data(contentsOf: file), let tab = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["tab"] as? String,
+               chats[tab] == nil, -written.timeIntervalSinceNow < 30 { continue }
             defer { try? FileManager.default.removeItem(at: file) }
-            guard let data = try? Data(contentsOf: file),
+            guard -written.timeIntervalSinceNow < 30, let data = try? Data(contentsOf: file),
                   let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let tab = d["tab"] as? String, let request = d["request"] as? String, let v = d["v"] as? String,
                   v == "allow" || v == "deny", let id = d["id"] as? String, !decisionsSeen.contains(id) else { continue }
             decisionsSeen.insert(id)
-            call("App.answer(\(js(tab)),\(js(request)),\(js(v)))")
+            call("App.answer(\(js(tab)),\(js(request)),\(js(v)),\(js(d["from"] as? String ?? "Another app")))")
         }
+    }
+
+    /// One line per answer: what was asked, what you said, when and from where. Only you can read the file.
+    // ponytail: never trimmed; a few hundred bytes a line, so years of use stay small
+    func noteApproval(_ m: [String: Any]) {
+        let row: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "what": m["verdict"] as? String ?? "", "from": m["from"] as? String ?? "Mac",
+                                  "title": m["title"] as? String ?? "", "text": String(redact(m["text"] as? String ?? "").prefix(1000))]
+        let file = Darwin.open(support.appendingPathComponent("approval-record.jsonl").path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+        guard file >= 0 else { return }
+        let out = FileHandle(fileDescriptor: file, closeOnDealloc: true)
+        out.write(Data((js(row) + "\n").utf8))
+    }
+
+    func approvalRecord() -> [Any] {
+        let text = (try? String(contentsOf: support.appendingPathComponent("approval-record.jsonl"), encoding: .utf8)) ?? ""
+        return text.split(separator: "\n").suffix(60).reversed().compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
     }
 }
 
@@ -407,7 +433,7 @@ extension Controller {
     func updatePhonePage() {
         let to = support.appendingPathComponent("remote"), from = resources.appendingPathComponent("remote")
         guard FileManager.default.fileExists(atPath: to.appendingPathComponent("remote.py").path) else { return }
-        for name in ["scan.py", "index.html", "link.py", "remote.py"] { // the server last, so it starts again with the rest in place
+        for name in ["scan.py", "index.html", "link.py", "lock.py", "remote.py"] { // the server last, so it starts again with the rest in place
             guard let new = try? Data(contentsOf: from.appendingPathComponent(name)), new != (try? Data(contentsOf: to.appendingPathComponent(name))) else { continue }
             try? new.write(to: to.appendingPathComponent(name), options: .atomic)
         }

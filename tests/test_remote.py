@@ -12,6 +12,7 @@ from pathlib import Path
 TMP = Path(tempfile.mkdtemp())
 os.environ["HOME"] = str(TMP)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "remote"))
+import lock  # pyright: ignore[reportMissingImports]
 import remote  # pyright: ignore[reportMissingImports]  (HOME must be set first)
 
 SID = "11111111-2222-3333-4444-555555555555"
@@ -62,6 +63,97 @@ class PhoneServer(unittest.TestCase):
         waiting = sorted((remote.SUPPORT / "inbox").glob("*.json"))
         self.assertEqual([f.stem for f in waiting], ids)
         self.assertEqual(json.loads(waiting[0].read_text())["files"], ["a" * 32])
+
+
+class WorkPassword(PhoneServer):
+    """The lock: nothing gets in without the password, guesses run out, and it locks itself."""
+
+    def setUp(self):
+        remote.SESSIONS.clear()
+        remote.WRONG.clear()
+        remote.SUPPORT.mkdir(parents=True, exist_ok=True)
+        lock.save("a made-up password")
+
+    def tearDown(self):
+        remote.LOCK.unlink(missing_ok=True)
+
+    def ask(self, path, body=None, **headers):
+        """One request without the link's token, with any headers given."""
+        link = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        extra = {k.replace("_", "-"): v for k, v in headers.items()}
+        link.request("POST" if body is not None else "GET", path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json", **extra})
+        answer = link.getresponse()
+        return answer.status, answer.read(), dict(answer.getheaders())
+
+    def enter(self, password):
+        code, body, _ = self.ask("/api/unlock", {"password": password})
+        return code, json.loads(body)
+
+    # the checks above are about the link's token, which no longer opens anything once a password is set
+    test_needs_the_token = test_upload_is_kept_and_never_leaves_its_folder = test_stop_comes_after_its_message = test_file_names_are_made_safe = None
+
+    def test_the_password_is_not_in_the_file(self):
+        self.assertNotIn("made-up", remote.LOCK.read_text())
+        self.assertEqual(remote.LOCK.stat().st_mode & 0o777, 0o600)
+
+    def test_everything_is_shut_even_with_the_link(self):
+        for path in ("chats", "approvals", "history?sid=" + SID, "now?sid=" + SID, "state", "record", "result?id=ab"):
+            self.assertEqual(self.ask("/api/" + path, X_CM="made-up", Cookie="orrelis=made-up")[0], 401, path)
+        for path in ("say", "answer", "new", "stop", "tune", "lock", "upload?name=a"):
+            self.assertEqual(self.ask("/api/" + path, {"sid": SID, "text": "x"}, X_CM="made-up")[0], 401, path)
+
+    def test_right_password_opens_and_lock_shuts(self):
+        code, got = self.enter("a made-up password")
+        self.assertEqual(code, 200)
+        self.assertEqual(self.ask("/api/approvals", X_Session=got["key"])[0], 200)
+        self.assertEqual(self.ask("/api/lock", {}, X_Session=got["key"])[0], 200)
+        self.assertEqual(self.ask("/api/approvals", X_Session=got["key"])[0], 401)
+
+    def test_five_wrong_tries_shut_out_the_right_one_too(self):
+        self.assertEqual([self.enter("nope")[0] for _ in range(6)], [403] * 5 + [429])
+        self.assertEqual(self.enter("a made-up password")[0], 429)
+        remote.WRONG[:] = [t - remote.WAIT - 1 for t in remote.WRONG]
+        self.assertEqual(self.enter("a made-up password")[0], 200)
+
+    def test_many_guesses_at_once_do_not_slip_through(self):
+        codes = []
+        crowd = [threading.Thread(target=lambda: codes.append(self.enter("nope")[0])) for _ in range(12)]
+        for one in crowd:
+            one.start()
+        for one in crowd:
+            one.join()
+        self.assertEqual(codes.count(403), 5)
+
+    def test_checking_for_news_does_not_keep_it_open(self):
+        key = self.enter("a made-up password")[1]["key"]
+        remote.SESSIONS[key]["at"] -= remote.IDLE - 5
+        before = remote.SESSIONS[key]["at"]
+        self.ask("/api/approvals", X_Session=key)
+        self.assertEqual(remote.SESSIONS[key]["at"], before)
+        self.ask("/api/approvals", X_Session=key, X_Used="1")
+        self.assertGreater(remote.SESSIONS[key]["at"], before)
+        remote.SESSIONS[key]["at"] -= remote.IDLE + 1
+        self.assertEqual(self.ask("/api/approvals", X_Session=key)[0], 401)
+
+    def test_new_password_locks_every_phone(self):
+        key = self.enter("a made-up password")[1]["key"]
+        lock.save("another made-up one")
+        self.assertEqual(self.ask("/api/approvals", X_Session=key)[0], 401)
+
+    def test_damaged_lock_file_lets_nobody_in(self):
+        remote.LOCK.write_text("{")
+        self.assertEqual(self.enter("a made-up password")[0], 409)
+        self.assertEqual(self.ask("/api/chats", X_CM="made-up")[0], 401)
+
+    def test_only_home_assistant_may_frame_it(self):
+        (remote.SUPPORT / "homeassistant.json").write_text('{"url": "http://ha.test:8123/x; script-src *"}')
+        self.assertEqual(self.ask("/work")[2]["Content-Security-Policy"], "frame-ancestors http://ha.test:8123")
+
+    def test_answers_say_where_they_came_from(self):
+        key = self.enter("a made-up password")[1]["key"]
+        self.ask("/api/answer", {"tab": "t", "request": "r", "v": "deny"}, X_Session=key, User_Agent="Home Assistant/2026 (iPhone)")
+        saved = [json.loads(p.read_text()) for p in (remote.SUPPORT / "decisions").glob("*.json")]
+        self.assertEqual(saved[0]["from"], "iPhone in Home Assistant (127.0.0.1)")
 
 
 if __name__ == "__main__":

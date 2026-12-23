@@ -12,7 +12,7 @@ cp backend/scan.py backend/info.py "$app/Contents/Resources/backend/"
 cp profiles.default.json "$app/Contents/Resources/"
 cp -R web "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/remote"
-cp remote/{remote.py,link.py,index.html} backend/scan.py "$app/Contents/Resources/remote/"
+cp remote/{remote.py,link.py,lock.py,index.html} backend/scan.py "$app/Contents/Resources/remote/"
 swift tools/icon.swift "$work/icon.iconset"
 iconutil -c icns -o "$app/Contents/Resources/icon.icns" "$work/icon.iconset"
 

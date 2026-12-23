@@ -22,7 +22,7 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat.
 - **Pin, rename and fork** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
-- **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone.
+- **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone. While Claude is still working there, a smaller white dot glows in its place. **Settings > Dots** changes the colour of every dot.
 - **See who is using Chrome:** an orange dot beside a chat means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
 - **Sign back in to Claude** from Settings, Setups, without a terminal.
 - **Drafts are kept:** unsent text stays in its box when you quit, and the app reopens where you left it.
@@ -70,7 +70,7 @@ Folders are grouped under "Other" until you say otherwise. Edit `~/Library/Appli
 
 ## Approvals on your phone (Home Assistant)
 
-If you use [Home Assistant](https://www.home-assistant.io) and its iPhone or Android app, Orrelis can send each approval to your phone as a notification with **Allow** and **Deny** buttons, which work from the lock screen. Answering on the Mac clears the notification on the phone.
+If you use [Home Assistant](https://www.home-assistant.io) and its iPhone or Android app, Orrelis can send each approval to your phone as a notification with **Allow** and **Deny** buttons. **Allow** needs the phone unlocked first; **Deny** works from the lock screen. Answering on the Mac clears the notification on the phone.
 
 Create `~/Library/Application Support/Orrelis/homeassistant.json`:
 
@@ -87,7 +87,7 @@ Restart Orrelis after creating the file. Questions and plans still need the Mac;
 
 ## Your chats on your phone, over Tailscale
 
-`remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token, so nothing is reachable from the internet or from ordinary Wi-Fi.
+`remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token or the key handed out for your Work password, so nothing is reachable from the internet or from ordinary Wi-Fi.
 
 Open Orrelis once, then:
 
@@ -112,6 +112,22 @@ The first run writes `remote.json` with the token, the port and the Tailscale ad
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
 - The server writes requests to no log; the token is never printed.
 
+### A password, and a Work page inside Home Assistant
+
+```sh
+# opens a pop-up on the Mac where you choose the password; run it again to change it
+/usr/bin/python3 "$HOME/Library/Application Support/Orrelis/remote/lock.py"
+```
+
+Once a password is set, the phone page asks for it too, and the link alone opens nothing.
+
+- The Mac checks the password and keeps only a salted scramble of it (PBKDF2, 600,000 rounds). Five wrong tries shut everyone out for 15 minutes.
+- It locks after 10 minutes without a touch, when you press **Lock now**, when the password changes and when the page's server restarts.
+- The same page is at `/work`, for a Home Assistant dashboard: **Settings > Dashboards > Add dashboard > Webpage**, with `http://<your Mac's Tailscale address>:8765/work`. Home Assistant only shows the page; no chats, commands or passwords are stored in it.
+- Only the Home Assistant address in `homeassistant.json` may show it. If you open Home Assistant by other addresses too, add them to `remote.json`: `"frames": ["http://192.168.1.10:8123"]`, then restart the page.
+- A Home Assistant opened over `https://` cannot show it, because browsers block an `http://` page inside a secure one.
+- Every request shows in full before **Allow**; one too long to show can only be denied there. Each answer is kept in the **Approval record** with its time and device, on the phone and under **Settings > Your data**.
+
 ## For other apps: approvals
 
 While a chat is waiting for you, Orrelis writes `approvals.json` to its settings folder, listing each request (`tab`, `request`, `title`, `text`). Another app can answer by writing a small file to the `decisions` folder there:
@@ -129,7 +145,7 @@ While a chat is waiting for you, Orrelis writes `approvals.json` to its settings
 - `backend/`: Python scripts that read chats and usage, using only the standard library.
 - `tools/icon.swift`: draws the icon.
 
-Checks: `python3 tests/test_scan.py` and `python3 tests/test_info.py`.
+Checks: `python3 tests/test_scan.py`, `python3 tests/test_info.py` and `python3 tests/test_remote.py`.
 
 ## Licence
 

@@ -77,6 +77,12 @@
   .msg .files { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } .msg .files span { background:rgba(255,255,255,.09); border-radius:8px; padding:4px 9px; font-size:12.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .msg code { font:13px "SF Mono",Menlo,monospace; background:rgba(255,255,255,.08); border-radius:5px; padding:1px 4px; }
   .step summary { cursor:pointer; padding:11px 0; margin:-8px 0; font-size:13px; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .step summary b { color:var(--ink); } .step[open] summary { margin-bottom:0; }
+  /* the lock covers everything, so nothing can be read or pressed behind it */
+  #lock { position:fixed; inset:0; z-index:50; background:var(--bg); display:grid; place-items:center; padding:24px; } #lock[hidden] { display:none; }
+  #lock form { width:100%; max-width:320px; display:grid; gap:12px; text-align:center; justify-items:stretch; } #lock .logo { justify-self:center; } #lock h2 { margin:0; font-size:20px; color:var(--ink); } #lock p { margin:0; color:var(--soft); min-height:22px; }
+  #lock input { min-height:48px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:0 14px; font:16px -apple-system,system-ui,sans-serif; width:100%; box-sizing:border-box; }
+  #lock button { min-height:48px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-weight:600; } #lock button:disabled { opacity:.5; }
+  .full { max-height:34vh; overflow:auto; margin:8px 0; padding:9px 10px; border-radius:10px; background:rgba(0,0,0,.35); color:#d9d4f0; font:12px/1.45 "SF Mono",Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
   .msg.wait { opacity:.65; } .msg .state { font-size:11.5px; color:var(--soft); margin-top:4px; }
   .now { color:var(--soft); font-size:13px; text-align:center; padding:4px; animation:pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.4; } }
   .lamp { flex:none; width:9px; height:9px; border-radius:50%; background:var(--c); } .lamps { flex:none; display:flex; gap:6px; }
@@ -85,7 +91,8 @@
   #agents { display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; scrollbar-width:none; } #agents:empty { display:none; } #agents::-webkit-scrollbar { display:none; }
   .agent { flex:none; display:flex; align-items:center; gap:9px; width:200px; min-height:48px; padding:6px 12px; text-align:left; border:1px solid var(--line); border-radius:12px; background:#1a1a24; }
   .agent.running { border-color:#5d4fae; } .agent .grow b, .agent .grow small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .agent b { font-size:13.5px; } .agent small { color:var(--soft); font-size:12px; }
-  .agent .lamp { --c:#7ee2a8; } .agent.running .lamp { --c:var(--accent); animation:pulse 1.3s ease-in-out infinite; } .agent.failed .lamp { --c:var(--no); } .agent.stopped .lamp { --c:var(--soft); }
+  .lamp.busy { background:radial-gradient(circle,var(--c) 0 2.4px,transparent 3px); filter:drop-shadow(0 0 2.5px var(--c)) drop-shadow(0 0 5px var(--c)); animation:pulse 1.6s ease-in-out infinite; }
+  .agent .lamp { --c:var(--d-adone,#7ee2a8); } .agent.running .lamp { --c:var(--d-arun,var(--accent)); animation:pulse 1.3s ease-in-out infinite; } .agent.failed .lamp { --c:var(--d-afail,var(--no)); } .agent.stopped .lamp { --c:var(--d-astop,var(--soft)); }
   #sheetBody .agent { width:100%; margin-bottom:6px; } #sheetBody .msgs { padding-bottom:10px; }
 
   /* photos and files waiting to go */
@@ -137,7 +144,7 @@
 
   #toast { position:fixed; z-index:20; left:50%; bottom:calc(var(--comp) + 18px); transform:translateX(-50%); max-width:86vw; background:#2a2840; border:1px solid #4a4670; border-radius:12px; padding:10px 14px; font-size:14px; opacity:0; pointer-events:none; transition:opacity .2s; }
   #toast.on { opacity:1; }
-  @media (prefers-reduced-motion: reduce) { #drawer, #sheet, #scrim, #scrim2, #toast { transition:none; } .now, .agent .lamp { animation:none !important; } }
+  @media (prefers-reduced-motion: reduce) { #drawer, #sheet, #scrim, #scrim2, #toast { transition:none; } .now, .lamp.busy, .agent .lamp { animation:none !important; } }
 </style>
 </head>
 <body>
@@ -155,6 +162,7 @@
   <div class="tools"><input id="find" type="search" placeholder="Search chats" aria-label="Search chats"></div>
   <div style="padding:0 12px"><button class="srow on" id="homeRow"><b>Home</b></button></div>
   <div class="scroll" id="dlist"></div>
+  <div style="padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px"><button class="srow" id="recordRow" style="margin:0">Approval record</button><button class="srow" id="lockRow" style="margin:0" hidden>Lock now</button></div>
 </aside>
 
 <main id="main"><p class="empty">Loading…</p></main>
@@ -183,16 +191,46 @@
   <div id="sheetBody"></div>
 </section>
 <div id="toast" role="status"></div>
+<section id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden><form id="lockForm">
+  <h2 id="lockTitle">Work is locked</h2><p id="lockSay" role="status">Enter your Work password.</p>
+  <input id="lockBox" type="password" autocomplete="current-password" aria-label="Work password"><button id="lockGo">Unlock</button>
+</form></section>
 
 <script>
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {} };
+const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {}, dots: {} };
 let data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
 let view = { name: 'home' }, pollT = null, msgT = null, lastMsgs = '', toastT = null, sheetKind = '';
 
+/* ---------- the lock ---------- */
+/* the key lives only in this tab; the Mac forgets it after 10 minutes without a touch */
+const IDLE = 600000, keep = { get() { try { return sessionStorage.getItem('key') || ''; } catch (e) { return ''; } }, set(v) { try { sessionStorage.setItem('key', v); } catch (e) { /* kept in memory only */ } } };
+let key = keep.get(), used = true, usedAt = Date.now(), shut = false;
+for (const type of ['pointerdown', 'keydown', 'input', 'touchmove', 'wheel']) addEventListener(type, () => { if (!shut) { used = true; usedAt = Date.now(); } }, { capture: true, passive: true });
+const pass = () => { const h = key ? { 'X-Session': key } : {}; if (used) h['X-Used'] = '1'; used = false; return h; };
+function lock(say = 'Enter your Work password.') {
+  if (shut) return; shut = true; key = ''; keep.set('');
+  sheet(false); drawer(false); main.innerHTML = ''; $('#askBox').innerHTML = ''; askKey = ''; $('#dlist').innerHTML = ''; $('#headName').textContent = 'Work';
+  data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
+  $('#lockSay').textContent = say; $('#lock').hidden = false; $('#lockBox').value = ''; $('#lockBox').focus();
+}
+async function unlock(e) {
+  e.preventDefault(); const password = $('#lockBox').value; if (!password) return;
+  $('#lockGo').disabled = true; $('#lockSay').textContent = 'Checking…'; let r = {};
+  try { r = await (await fetch('/api/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).json(); } catch (x) { r = { error: 'gone' }; }
+  $('#lockGo').disabled = false; $('#lockBox').value = '';
+  if (!r.key) { $('#lockSay').textContent = r.error === 'wrong' ? (r.left ? `That is not right. ${r.left} ${r.left === 1 ? 'try' : 'tries'} left.` : 'Locked for 15 minutes.') : r.error === 'wait' ? `Too many wrong tries. Try again in ${r.minutes} min.` : r.error === 'none' ? 'Set a Work password on your Mac first.' : 'No connection to your Mac.'; $('#lockBox').focus(); return; }
+  key = r.key; keep.set(key); shut = false; used = true; usedAt = Date.now(); $('#lock').hidden = true; $('#lockRow').hidden = false; $('#lockBox').blur();
+  const back = view, draft = $('#sayBox').value; await refresh();
+  if (back.name === 'chat') { await openChat(back.sid); $('#sayBox').value = draft; paintSend(); } else home();
+}
+
 async function api(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  if (shut) throw new Error('locked');
+  const mine = key;
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...pass() }, body: JSON.stringify(body) } : { headers: pass() });
+  if (r.status === 401 && ((await r.clone().json().catch(() => ({}))).error === 'locked' || location.pathname === '/work')) { if (mine === key) lock(); throw new Error('locked'); }
   if (r.status === 401) { document.body.innerHTML = '<main><p class="empty">Open the full link, with the token.</p></main>'; throw new Error('token'); }
   return r.json();
 }
@@ -205,9 +243,8 @@ async function result(id) {
   return r.ok === null ? { ok: false, why: 'Your Mac did not answer. Is Orrelis open on it?' } : r;
 }
 const chatInfo = sid => data.state.chats[sid] || null;
-/* the same dots as on the Mac: purple for Claude, blue for other models, fainter when older; orange or red when it used a browser */
-/* purple: a new message is waiting. Orange or red: using the Chrome extension or Playwright */
-const dots = c => { const list = [c.new && ['#a584ff', 'New message'], c.web === 'chrome' && ['#ff9f0a', 'Using Chrome'], c.web === 'playwright' && ['#ff453a', 'Using Playwright']].filter(Boolean); return list.length ? `<span class="lamps">${list.map(([colour, say]) => `<i class="lamp" style="--c:${colour}" role="img" aria-label="${say}"></i>`).join('')}</span>` : ''; };
+/* the same dots as on the Mac. Small and white: Claude is working. Purple: a new message is waiting. Orange or red: using the Chrome extension or Playwright */
+const dots = c => { const i = chatInfo(c.sid), busy = i ? i.working : c.live === 'busy', list = [busy ? ['var(--d-work,#fff)', 'Claude is working', ' busy'] : c.new && ['var(--d-new,#a584ff)', 'New message'], c.web === 'chrome' && ['var(--d-chrome,#ff9f0a)', 'Using Chrome'], c.web === 'playwright' && ['var(--d-play,#ff453a)', 'Using Playwright']].filter(Boolean); return list.length ? `<span class="lamps">${list.map(([colour, say, more = '']) => `<i class="lamp${more}" style="--c:${colour}" role="img" aria-label="${say}"></i>`).join('')}</span>` : ''; };
 const effortName = v => (data.state.efforts.find(e => e[0] === (v || '')) || ['', 'Usual'])[1];
 
 /* ---------- sidebar ---------- */
@@ -233,7 +270,8 @@ async function refresh() {
   try {
     const [chats, approvals, stalled, setups, state] = await Promise.all([api('/api/chats'), api('/api/approvals'), api('/api/stalled'), api('/api/setups'), api('/api/state').catch(() => ({}))]);
     data = { projects: chats.projects || [], approvals: approvals.list || [], stalled: stalled.list || [], setups: setups.setups || [],
-      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {} } };
+      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {}, dots: state.dots || {} } };
+    for (const k of ['new', 'work', 'chrome', 'play', 'arun', 'adone', 'afail', 'astop']) { const v = data.state.dots[k]; if (/^#[0-9a-f]{6}$/i.test(v)) document.documentElement.style.setProperty('--d-' + k, v); else document.documentElement.style.removeProperty('--d-' + k); } /* the colours you chose on the Mac */
     $('#live').classList.remove('off');
   } catch (e) { $('#live').classList.add('off'); return; }
   badge();
@@ -241,14 +279,24 @@ async function refresh() {
   if (view.name === 'home') paintHome();
   if (view.name === 'chat') paintComposer();
 }
+/* all of what Claude wants to do, before the buttons. Too long to show in full: it can only be denied here */
+const request = a => `<div class="soft">${esc(a.quick === false || !a.full ? a.text || '' : (a.text || '').split(':')[0] + ':')}</div>` + (a.quick === false ? '<div class="note">Answer this one on the Mac.</div>'
+  : `${a.full ? `<div class="full">${esc(a.full)}</div>` : ''}${a.cut ? '<div class="note">This is too long to show in full. Allow it on the Mac.</div>' : ''}<div class="row">${a.cut ? '' : '<button class="ok" data-answer="allow">Allow</button>'}<button class="no" data-answer="deny">Deny</button></div>`);
+async function openRecord() {
+  drawer(false); sheetKind = 'record'; $('#sheetFind').hidden = true; $('#sheetTitle').textContent = 'Approval record'; $('#sheetBody').innerHTML = '<p class="empty">Loading…</p>'; sheet(true);
+  const { list } = await api('/api/record');
+  $('#sheetBody').innerHTML = list.map(r => `<article class="card"><div class="title">${esc(r.what)}${r.title ? ' · ' + esc(r.title) : ''}</div>${r.text ? `<div class="full">${esc(r.text)}</div>` : ''}<div class="soft">${esc(new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}, ${esc(r.from)}</div></article>`).join('') || '<p class="empty">Nothing has been answered yet.</p>';
+}
 function paintHome() {
-  const asks = data.approvals.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">${esc(a.title || 'A chat')} needs you</div><div class="soft">${esc(a.text || '')}</div><div class="row"><button class="ok" data-answer="allow">Allow</button><button class="no" data-answer="deny">Deny</button></div></article>`).join('');
+  if (shut) return;
+  const asks = data.approvals.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">${esc(a.title || 'A chat')} needs you</div>${request(a)}</article>`).join('');
   const quiet = data.stalled.map(s => `<article class="card stall"><div class="title">${esc(s.title || 'A chat')} is quiet</div><div class="soft">No reply for ${Math.round((s.quiet || 0) / 60)} min. Your Mac may be showing a permission request for this chat. It waits until you answer it there.</div></article>`).join('');
   const recent = data.projects.flatMap(p => p.chats).sort((a, b) => a.d - b.d).slice(0, 8);
   const rows = recent.map(c => `<div class="chatrow" data-sid="${esc(c.sid)}">${dots(c)}<div class="grow"><b>${esc(c.t)}</b><div class="meta">${esc(c.f)} · ${esc(when(c.d))}</div></div>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</div>`).join('');
-  main.innerHTML = (asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '')
+  const html = (asks ? '<h2>Needs you</h2>' + asks : '') + (quiet ? '<h2>Quiet on the Mac</h2>' + quiet : '')
     + '<h2>Recent chats</h2>' + (rows || '<p class="empty">No chats found.</p>')
     + '<p class="note">The menu at the top left has every chat. The logo brings you back here.</p>';
+  if (view.painted !== html) { main.innerHTML = html; view.painted = html; } /* unchanged: a long request stays where you scrolled it */
 }
 function home() {
   clearInterval(msgT); view = { name: 'home' }; lastMsgs = '';
@@ -277,12 +325,17 @@ async function follow() {
     if (view.name !== 'chat' || view.sid !== sid) return;
     $('#live').classList.remove('off');
     if (n.moved) { view.sid = n.moved; view.stamp = 0; for (const p of pending) if (p.sid === sid) p.sid = n.moved; return; } /* the Mac carried the chat on as a copy */
-    if (n.chat) { if (!n.chat.busy && view.wasBusy) view.sentAt = 0; view.wasBusy = n.chat.busy; data.state.chats[sid] = n.chat; }
+    if (n.chat) { if (!n.chat.busy && view.wasBusy) view.sentAt = 0; view.wasBusy = n.chat.busy; const turned = data.state.chats[sid]?.working !== n.chat.working; data.state.chats[sid] = n.chat; if (turned && $('#drawer').classList.contains('on')) paintDrawer(); }
     data.approvals = [...data.approvals.filter(a => a.sid !== sid), ...n.approvals]; badge();
     if (n.stamp !== view.stamp) { await loadMessages(sid, false); view.stamp = n.stamp; }
     if (view.sid === sid) { view.now = n; paintTail(); paintComposer(); }
   } catch (e) { $('#live').classList.add('off'); } finally { following = false; }
 }
+/* the newest message stays in view until you scroll up yourself; back at the bottom, it follows again */
+let stuck = true, wasAt = 0, finger = 0;
+const toEnd = () => { if (view.name === 'chat' && stuck && !shut) scrollTo(0, document.body.scrollHeight); };
+for (const type of ['touchstart', 'touchmove', 'wheel']) addEventListener(type, () => { finger = Date.now(); }, { passive: true });
+addEventListener('scroll', () => { const left = document.body.scrollHeight - innerHeight - scrollY; if (left < 4 || (left < 60 && scrollY > wasAt)) stuck = true; else if (scrollY < wasAt && Date.now() - finger < 800) stuck = false; wasAt = scrollY; }, { passive: true });
 /* below the saved messages: what you just sent, commands you ran, and the reply as it is written */
 let pending = [];
 const mine = list => list.filter(m => m.who === 'You').map(m => m.text);
@@ -295,9 +348,8 @@ function paintTail() {
     + (n.text ? `<div class="msg claude"><div class="who">Claude</div><p>${rich(n.text)}</p></div>` : '')
     + (working() ? `<div class="now">${esc(n.status || 'Working')}…</div>` : '');
   if (box.shown === html) return;
-  const near = innerHeight + scrollY >= document.body.scrollHeight - 90;
   box.innerHTML = html; box.shown = html;
-  if (near) scrollTo(0, document.body.scrollHeight);
+  toEnd();
 }
 const fileList = names => names?.length ? `<div class="files">${names.map(f => `<span>${esc(f.split('/').pop())}</span>`).join('')}</div>` : '';
 const working = () => !!chatInfo(view.sid)?.busy || Date.now() - (view.sentAt || 0) < 8000; /* the Mac takes a moment to say it has started */
@@ -307,11 +359,11 @@ async function loadMessages(sid, jump) {
   const key = JSON.stringify(h.items || []);
   if (key === lastMsgs) return;
   lastMsgs = key;
-  const near = jump || innerHeight + scrollY >= document.body.scrollHeight - 90;
+  if (jump) stuck = true;
   const list = messages(h.items || []); view.said = mine(list);
   redraw($('#msgs'), (list.map(bubble).join('') || '<p class="empty">No messages yet.</p>') + '<div class="msgs" id="tail"></div>');
   paintTail();
-  if (near) window.scrollTo(0, document.body.scrollHeight);
+  toEnd();
 }
 /* saved messages as simple bubbles; also used for what an agent did */
 function messages(items, results) {
@@ -350,7 +402,7 @@ let askKey = '';
 function paintAsk() {
   const list = data.approvals.filter(a => a.sid === view.sid), key = JSON.stringify(list);
   if (key === askKey) return; askKey = key;
-  $('#askBox').innerHTML = list.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">Claude needs you</div><div class="soft">${esc(a.text || '')}</div>${a.quick === false ? '<div class="note">Answer this one on the Mac.</div>' : '<div class="row"><button class="ok" data-answer="allow">Allow</button><button class="no" data-answer="deny">Deny</button></div>'}</article>`).join('');
+  $('#askBox').innerHTML = list.map(a => `<article class="card ask" data-tab="${esc(a.tab)}" data-req="${esc(a.request)}"><div class="title">Claude needs you</div>${request(a)}</article>`).join('');
 }
 function paintComposer() {
   if (view.name !== 'chat') return;
@@ -412,7 +464,7 @@ function addFiles(files) {
   for (const file of [...files].slice(0, 10 - tray.length)) {
     const f = { name: file.name || 'Photo.jpg', picture: /^image\//.test(file.type), src: /^image\//.test(file.type) ? URL.createObjectURL(file) : '' }; tray.push(f);
     if (file.size > 50e6) { f.why = 'Over 50 MB'; continue; }
-    fetch('/api/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: file }).then(async r => { const got = await r.json(); if (!r.ok) throw new Error(got.error); f.id = got.id; f.name = got.name; }).catch(() => { f.why = 'Did not upload'; }).finally(paintTray);
+    fetch('/api/upload?name=' + encodeURIComponent(f.name), { method: 'POST', headers: pass(), body: file }).then(async r => { const got = await r.json(); if (!r.ok) throw new Error(got.error); f.id = got.id; f.name = got.name; }).catch(() => { f.why = 'Did not upload'; }).finally(paintTray);
   }
   paintTray();
 }
@@ -501,7 +553,7 @@ async function send() {
   if ((!text && !files.length) || sending || view.name !== 'chat' || files.some(f => !f.id)) return;
   const shell = text.startsWith('!'), note = { sid: view.sid, text, names: files.map(f => f.name), at: Date.now(), before: (view.said || []).filter(s => s === text).length };
   sending = true; pending.push(note); if (!shell) view.sentAt = Date.now();
-  $('#hint').textContent = ''; $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; tray = []; paintTray(); slash(); paintTail(); scrollTo(0, document.body.scrollHeight);
+  $('#hint').textContent = ''; $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; tray = []; paintTray(); slash(); paintTail(); stuck = true; toEnd();
   let r;
   try { r = await result((await api('/api/say', { sid: note.sid, text, files: files.map(f => f.id) })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
   sending = false;
@@ -558,7 +610,7 @@ $('#sheetBody').addEventListener('click', e => { const o = e.target.closest('[da
 async function answerCard(e) {
   const answer = e.target.closest('[data-answer]');
   if (answer) {
-    const card = answer.closest('.card'); answer.disabled = true;
+    const card = answer.closest('.card'); view.painted = ''; card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = true; });
     await api('/api/answer', { tab: card.dataset.tab, request: card.dataset.req, v: answer.dataset.answer });
     card.querySelector('.soft').textContent = answer.dataset.answer === 'allow' ? 'Allowed.' : 'Denied.';
     setTimeout(refresh, 1500);
@@ -577,7 +629,13 @@ $('#slash').addEventListener('click', e => { const b = e.target.closest('[data-c
 $('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
 $('#sayBox').addEventListener('input', e => { slash(); paintSend(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
 new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').hidden ? 0 : $('#composer').offsetHeight) + 'px')).observe($('#composer'));
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+const sizes = new ResizeObserver(toEnd); sizes.observe(main); sizes.observe($('#composer')); addEventListener('resize', toEnd); /* approvals, agents and the keyboard take room too */
+main.addEventListener('click', e => { const s = e.target.closest('summary'); if (s && !s.parentElement.open) stuck = false; }, true); /* opening a step to read it */
+addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || shut) return; if (key && Date.now() - usedAt > IDLE) lock(); else refresh(); });
+$('#lockForm').addEventListener('submit', unlock);
+$('#lockRow').addEventListener('click', async () => { await api('/api/lock', {}).catch(() => {}); lock(); });
+$('#recordRow').addEventListener('click', openRecord);
+$('#lockRow').hidden = !key;
 setInterval(() => { if (document.visibilityState === 'visible' && view.name === 'home') refresh(); }, 5000);
 refresh().then(() => { if (view.name === 'home') paintHome(); }).catch(() => {});
 </script>

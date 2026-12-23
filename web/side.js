@@ -49,7 +49,7 @@ function drawRecent(waiting) {
   /* recent chats is also where your open chats live: they sort to the top and stay visible */
   const rows = [...ALL].sort((a, b) => ((asking.has(b.sid) || opened.has(b.sid)) - (asking.has(a.sid) || opened.has(a.sid))) || a.d - b.d).slice(0, Math.max(SIDE.recent, asking.size, opened.size));
   /* a brand-new chat that is asking before it has been read from disk */
-  const unsaved = waiting.filter(a => !C['c' + a.sid]).map(a => `<section class="navgroup" aria-label="${esc(a.title)} is waiting"><div class="navrow"><button class="item" data-goto="${a.tab}"><i class="lamp" style="--c:var(--warn)"></i><span class="grow clip">${esc(a.title)}</span></button></div>${askRow(a)}</section>`).join('');
+  const unsaved = waiting.filter(a => !C['c' + a.sid]).map(a => `<section class="navgroup" aria-label="${esc(a.title)} is waiting"><div class="navrow"><button class="item" data-goto="${a.tab}"><i class="lamp" style="--c:var(--d-ask,var(--warn))"></i><span class="grow clip">${esc(a.title)}</span></button></div>${askRow(a)}</section>`).join('');
   return unsaved + rows.map(c => navChat(c, c.t, waiting)).join('');
 }
 function drawPinned(waiting) {
@@ -183,4 +183,4 @@ $('#nav').addEventListener('click', e => {
   else { const [tab, request] = (d.yes || d.no).split('|'); App.answer(tab, request, d.yes ? 'allow' : 'deny'); }
 });
 
-applyLook(); render(); requestAnimationFrame(frame);
+applyDots(); sum(ROOT); applyLook(); render(); requestAnimationFrame(frame);

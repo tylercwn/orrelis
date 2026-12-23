@@ -78,6 +78,10 @@ const App = (() => {
   addEventListener('blur', look);
   addEventListener('focus', () => { look(); drawNav(); });
 
+  /* a chat running in this window knows best; for the rest, what Claude Code says about it */
+  const working = sid => { const t = [...tabs.values()].find(x => x.sid === sid && x.proc && !x.fork); return t ? !!t.busy : chatFor(sid)?.live === 'busy'; };
+  const redraw = () => { if (['graph', 'tree', 'grid'].includes(S.view) && quiet()) render(); };
+
   let publishT = 0;
   function marks() { look(); clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
   function draw() {
@@ -180,9 +184,9 @@ const App = (() => {
       for (const t of tabs.values()) {
         if (t.kind !== 'chat' || t.side || !t.sid) continue;
         const c = ChatView.chipOf(t);
-        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
       }
-      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats };
+      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}) };
       const text = JSON.stringify(data);
       if (text === remoteSent) return;
       remoteSent = text;
@@ -580,10 +584,10 @@ const App = (() => {
     },
     side: openSide, forkFrom, peeked, active: () => active,
     asking: askingList,
-    answer(id, request, v) {
+    answer(id, request, v, from) {
       const t = tabs.get(id); if (!t) return;
       const w = askingList().find(a => a.tab === id && a.request === request);
-      ChatView.answer(t, request, v);
+      ChatView.answer(t, request, v, from);
       if (!w) return;
       const all = store.get('approvals', []);
       all.unshift({ ts: new Date().toISOString(), title: w.title, text: w.text, verdict: v });
@@ -611,10 +615,11 @@ const App = (() => {
       if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { if (!t.fork) t.was = [...(t.was || []), t.sid]; t.sid = m.session_id; ran.add(t.sid); t.fork = false; if (t.forkName) { host({ op: 'rename', tab: t.id, sid: t.sid, name: t.forkName }); t.forkName = ''; } t.only = storeOf(setupOf(t.profile)); }
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
       /* a queued message, or an agent reporting back, starts Claude again by itself */
-      if (!t.busy && m.type === 'stream_event' && !m.parent_tool_use_id && m.event?.type === 'message_start') { ChatView.busy(t, true); marks(); }
+      if (!t.busy && m.type === 'stream_event' && !m.parent_tool_use_id && m.event?.type === 'message_start') { ChatView.busy(t, true); marks(); redraw(); }
       if (m.type === 'result') { ChatView.busy(t, false); tally(t, m); const c = chatFor(t.sid); if (c) c.new = 1; } /* marks() below clears it if you are looking */
       ChatView.live(t, m);
       if (['control_request', 'control_cancel_request', 'result'].includes(m.type)) marks();
+      if (m.type === 'result') redraw();
     },
     shell(id, n, output, code) {
       const t = tabs.get(id); if (!t) return; const el = t.log.querySelector(`[data-shell="${n}"]`); if (!el) return;
@@ -642,7 +647,7 @@ const App = (() => {
     closeActive() { if ($('#dlgSide').open) return $('#dlgSide').close(); if (S.view === 'term' && active) shut(active); },
     text(id = active) { const t = id === side?.id ? side : tabs.get(id); if (!t) return ''; if (t.kind !== 'term') return t.log.innerText; const b = t.term.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join('\n').trim(); },
     tabs: () => [...tabs.values()].map(({ id, kind, title, command, done, sid, busy, proc, saved }) => ({ id, kind, title, command, done, sid, busy, proc, saved })),
-    look,
+    look, working,
     activeSid: () => tabs.get(active)?.sid || '',
     forkChat: () => { const t = tabs.get(active); if (t?.kind === 'chat') fork(t); },
     tab: id => tabs.get(id),

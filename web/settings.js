@@ -30,7 +30,7 @@ const Settings = (() => {
   }
   function paint() {
     const p = prefs();
-    paintModel(); ChatView.paintSettings();
+    paintModel(); ChatView.paintSettings(); paintDots();
     $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words;
     $('#sBoxes').innerHTML = Object.entries(BOXES).map(([k, n]) => `<label class="tick"><input type="checkbox" data-box="${k}" ${SIDE.off.includes(k) ? '' : 'checked'}><span><b>${n}</b></span></label>`).join('');
     $('#sSetups').innerHTML = SETUPS.map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small clip">${esc(s.command.replace(' "$@"', ''))}${storeOf(s) ? ' · keeps its own history' : ''}</span></div><button type="button" class="plain" data-hide="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button></div>`).join('');
@@ -39,7 +39,18 @@ const Settings = (() => {
       + tick('balance', 'Show OpenRouter credit left', 'Uses the OpenRouter key your router already has, sends it only to openrouter.ai, and keeps no copy.', p.balance);
     $('#sSide').innerHTML = tick('btwSave', 'Note side questions in memory.md', 'Each /btw question and answer is added to memory.md in that chat’s folder. Nothing already in the file is changed.', p.btwSave);
     $('#sTerm').value = p.termSize || 13;
-    $('#sData').textContent = $('#status').textContent;
+    $('#sData').textContent = $('#status').textContent; host({ op: 'record' });
+  }
+  /* the colour of every dot */
+  function paintDots() {
+    const mine = store.get('dots', {});
+    $('#dotColours').innerHTML = [...new Set(DOT_LIST.map(d => d[3]))].map(g => `<fieldset><legend>${g}</legend><div class="dotset">${DOT_LIST.filter(d => d[3] === g).map(([k, name, usual]) => `<label class="swatch"><input type="color" data-dot="${k}" value="${esc(mine[k] || (k === 'arun' ? look.accent : usual))}"><span>${name}</span></label>`).join('')}</div></fieldset>`).join('');
+  }
+  $('#dotColours').addEventListener('input', e => { const k = e.target.dataset.dot; if (k) { store.set('dots', { ...store.get('dots', {}), [k]: e.target.value }); applyDots(true); } });
+  $('#dotReset').addEventListener('click', () => { store.set('dots', {}); applyDots(true); paintDots(); });
+  /* every answer to an approval, from the Mac, the phone or a notification */
+  function record(list) {
+    $('#sRecord').innerHTML = list.map(r => `<div class="srow"><div class="grow"><b>${esc(r.what)}${r.title ? ' · ' + esc(r.title) : ''}</b><span class="soft small clip" title="${esc(r.text || '')}">${esc(r.text || '')}</span><span class="soft small">${esc(new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}, ${esc(r.from)}</span></div></div>`).join('') || '<p class="soft small">Nothing has been answered yet.</p>';
   }
   function open(panel = 'appearance', which = 'look', signIn = false) { paint(); show(panel); sub(which); if (!dlg.open) dlg.showModal(); if (signIn) host({ op: 'signin' }); }
 
@@ -107,5 +118,5 @@ const Settings = (() => {
 
   $('#addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgSetup [data-do=command]').click(); } });
 
-  return { account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
+  return { record, account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
 })();

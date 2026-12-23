@@ -302,13 +302,17 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 #qsug .qf button[aria-pressed=true]{background:var(--lift);color:var(--text)}
 .moreb{opacity:0;width:22px;height:26px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--soft)}
 .navrow:hover .moreb,.moreb:focus-visible{opacity:1}.moreb:hover{background:var(--lift);color:var(--text)}
-.lamp+.webb{margin-left:-4px}.webb{--c:#ff9f0a;position:relative;cursor:pointer}.webb.playwright{--c:#ff453a}.webb::after{content:'';position:absolute;inset:-9px -5px}
+.lamp+.webb{margin-left:-4px}.webb{--c:var(--d-chrome,#ff9f0a);position:relative;cursor:pointer}.webb.playwright{--c:var(--d-play,#ff453a)}
+/* smaller than the others, in the same space, with a soft glow */
+i.lamp.busy{--c:var(--d-work,#fff);background:radial-gradient(circle,var(--c) 0 2.4px,transparent 3px);opacity:1;box-shadow:none;filter:drop-shadow(0 0 2.5px var(--c)) drop-shadow(0 0 5px var(--c));animation:beat 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){i.lamp.busy{animation:none}}
+.dotset{display:grid;grid-template-columns:1fr 1fr;gap:6px}.webb::after{content:'';position:absolute;inset:-9px -5px}
 /* agents: a box each, above the message box and in the chat */
 .agents{display:flex;flex-wrap:wrap;gap:8px}.agents[hidden]{display:none}.cfoot>.agents{max-width:880px;margin:0 auto 9px;max-height:112px;overflow:auto}
 button.agent{display:flex;align-items:center;gap:10px;width:230px;max-width:100%;min-height:44px;padding:6px 12px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);text-align:left;color:var(--text);white-space:normal;transition:background .15s,border-color .15s}
 button.agent:hover{background:var(--lift)}button.agent.running{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
 .agent b,.agent .clip>.small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent b{font-size:13px;font-weight:600}
-.adot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:#7ee2a8}.running>.adot{background:var(--accent);animation:beat 1.3s ease-in-out infinite}.failed>.adot{background:#ff7a8c}.stopped>.adot{background:var(--soft)}
+.adot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:var(--d-adone,#7ee2a8)}.running>.adot{background:var(--d-arun,var(--accent));animation:beat 1.3s ease-in-out infinite}.failed>.adot{background:var(--d-afail,#ff7a8c)}.stopped>.adot{background:var(--d-astop,var(--soft))}
 #dlgAgent{background:rgba(24,23,37,.97)}#agentAbout{margin:3px 0 0}#agentAbout .adot{margin-right:7px}.msg.helper .who{color:var(--c-act)}.msg.helper button.agent{width:min(420px,100%)}
 #agentBody .clog{height:min(62vh,640px);border-radius:10px;background:rgba(0,0,0,.25)}#agentBody h3{font-size:13px;margin:10px 0 6px}
 .going>.msg:last-child:is(.shellcmd,.act):not(.over){animation:pulse 1.4s ease-in-out infinite}
@@ -480,7 +484,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 
 <dialog id="dlgLook" aria-labelledby="setTitle"><form method="dialog" class="settings">
   <nav class="snav" aria-label="Settings sections"><h2 id="setTitle">Settings</h2>
-    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button>
+    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="dots">Dots</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button>
     <span class="grow"></span><button class="primary" value="done">Done</button></nav>
   <div class="spanels">
     <section data-panel="appearance"><h3>Appearance</h3>
@@ -496,6 +500,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
         <label class="tick" id="mUltraRow"><input type="checkbox" id="mUltra"><span><b>Ultracode</b><span class="soft small">Claude may run teams of helpers on big tasks. Uses much more of your allowance.</span></span></label>
         <label>Permissions when a chat opens<select id="mMode"></select></label>
         <div class="two"><label>Send a message with<select id="mSend"><option value="enter">Return</option><option value="mod">Command and Return</option></select></label><label>Terminal view text size<select id="sTerm"><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label></div></div></section>
+    <section data-panel="dots"><h3>Dots</h3><p class="soft small">Click a colour to change it. Your phone page uses the same colours for chats and agents.</p><div id="dotColours" class="stack"></div><button type="button" class="plain" id="dotReset">Reset all dots</button></section>
     <section data-panel="sidebar"><h3>Sidebar</h3>
       <div class="two"><label>Recents shows<select id="sRecent"></select></label><label>Pinned names show<select id="sWords"></select></label></div>
       <fieldset><legend>Boxes to show</legend><div id="sBoxes" class="stack"></div></fieldset>
@@ -506,7 +511,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
     <section data-panel="keys"><h3>Shortcuts</h3><dl class="keys">
       <dt>⌘ K</dt><dd>Search</dd><dt>⌘ ,</dt><dd>Settings</dd><dt>Double-click</dt><dd>Open a chat</dd><dt>Arrows</dt><dd>Move around the graph</dd><dt>Shift and arrows</dt><dd>Jump over chats</dd><dt>/</dt><dd>Claude Code commands</dd><dt>!</dt><dd>Run a command yourself</dd><dt>/btw</dt><dd>Side question</dd><dt>Click a link</dt><dd>Open it on the right</dd><dt>Right-click a link</dt><dd>Open in Safari, or copy it</dd><dt>Escape</dt><dd>Stop Claude, or close a list</dd><dt>⌘ W</dt><dd>Close the chat tab</dd></dl></section>
     <section data-panel="data"><h3>Your data</h3><p class="soft small">Chats stay where Claude Code keeps them. This app keeps only its own notes: your layout, pins, settings and the list of commands. Nothing is sent anywhere except to the model you are chatting with, and OpenRouter if you switch on its credit bar.</p>
-      <p class="soft small" id="sData"></p><button type="button" class="plain" data-do="reveal">Show the app’s data folder</button><button type="button" class="plain" data-do="edit">Edit the setups file</button></section>
+      <p class="soft small" id="sData"></p><button type="button" class="plain" data-do="reveal">Show the app’s data folder</button><button type="button" class="plain" data-do="edit">Edit the setups file</button><h3>Approval record</h3><p class="soft small">The last 60 answers, and which device they came from.</p><div id="sRecord"></div></section>
   </div></form></dialog>
 
 <dialog id="dlgSetup" aria-labelledby="setupTitle" style="width:min(520px,94vw)"><form method="dialog">

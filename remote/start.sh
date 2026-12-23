@@ -4,7 +4,7 @@ set -e
 here="${0:A:h}"; to="$HOME/Library/Application Support/Orrelis/remote"
 [ -d "${to:h}" ] || { echo "Open Orrelis once first, then run this again."; exit 1; }
 mkdir -p "$to"
-cp "$here"/{remote.py,link.py,index.html} "$here/../backend/scan.py" "$to/"
+cp "$here"/{remote.py,link.py,lock.py,index.html} "$here/../backend/scan.py" "$to/"
 pkill -f "Application Support/(Orrelis|Chatmander)/remote/remote.py" && sleep 1 || true
 nohup /usr/bin/python3 "$to/remote.py" >/dev/null 2>&1 &
 sleep 2

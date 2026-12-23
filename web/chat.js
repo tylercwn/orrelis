@@ -62,10 +62,14 @@ const ChatView = (() => {
     let on = true, last = 0;
     const down = () => { if (on) log.scrollTop = log.scrollHeight; };
     log.addEventListener('wheel', e => { if (e.deltaY < 0 && -e.deltaY > Math.abs(e.deltaX) && log.scrollTop > 0 && !e.target.closest('pre')) on = false; }, { passive: true });
-    log.addEventListener('scroll', () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 2) on = true; else if (log.scrollTop < last) on = false; last = log.scrollTop; });
+    /* only your own scrolling stops it: the page also moves up by itself when a reply is redrawn shorter */
+    let hand = 0; const touch = () => { hand = Date.now(); };
+    for (const type of ['wheel', 'pointerdown', 'pointermove', 'keydown']) log.addEventListener(type, e => { if (type !== 'pointermove' || e.buttons) touch(); }, { passive: true });
+    log.addEventListener('scroll', () => { const left = log.scrollHeight - log.scrollTop - log.clientHeight; if (left < 2 || (left < 40 && log.scrollTop > last)) on = true; else if (log.scrollTop < last && Date.now() - hand < 600) on = false; last = log.scrollTop; });
+    log.addEventListener('click', e => { const s = e.target.closest('summary'); if (s && !s.parentElement.open) on = false; }, true);
     log.addEventListener('toggle', e => { if (e.target.matches('.step')) on = log.scrollHeight - log.scrollTop - log.clientHeight < 2; }, true); /* opening a step to read it: do not scroll away */
-    new MutationObserver(down).observe(log, { childList: true, subtree: true, characterData: true }); /* anything new */
-    new ResizeObserver(() => { if (log.clientHeight) down(); else last = 0; }).observe(log); /* window, message box or tab changes */
+    const sizes = new ResizeObserver(() => { if (log.clientHeight) down(); else last = 0; }); sizes.observe(log); /* window, message box or tab changes, and messages that grow after they arrive, like pictures */
+    new MutationObserver(list => { for (const m of list) if (m.target === log) for (const n of m.addedNodes) if (n.nodeType === 1) sizes.observe(n); down(); }).observe(log, { childList: true, subtree: true, characterData: true }); /* anything new */
     return { on: () => on, jump: () => { on = true; down(); } };
   }
 
@@ -177,11 +181,14 @@ const ChatView = (() => {
     el.scrollIntoView({ block: 'nearest' });
   }
   /* what a waiting question looks like in the sidebar */
-  const waiting = t => [...t.asks].map(([request, { req }]) => ({ tab: t.id, request, sid: t.sid, title: t.title,
+  const LONGEST = 6000; /* the phone shows all of a request, or says it is too long to judge there */
+  const whole = req => { const i = req.input || {}; return req.tool_name === 'Bash' ? String(i.command || '') : i.old_string !== undefined ? `${i.file_path || ''}\n\nTake out:\n${i.old_string}\n\nPut in:\n${i.new_string}` : i.content !== undefined ? `${i.file_path || ''}\n\nWrite:\n${i.content}` : JSON.stringify(i, null, 1); };
+  const waiting = t => [...t.asks].map(([request, { req }]) => ({ tab: t.id, request, sid: t.sid, title: t.title, full: whole(req).slice(0, LONGEST), cut: whole(req).length > LONGEST,
     quick: !['AskUserQuestion', 'ExitPlanMode'].includes(req.tool_name),
     text: req.tool_name === 'AskUserQuestion' ? 'Claude has a question' : req.tool_name === 'ExitPlanMode' ? 'A plan is waiting' : `${req.tool_name === 'Bash' ? 'Run' : req.display_name || req.tool_name}: ${brief(req.input).slice(0, 120)}` }));
-  function decide(t, id, v) {
+  function decide(t, id, v, from = 'Mac') {
     const a = t.asks.get(id); if (!a) return;
+    const w = waiting(t).find(x => x.request === id);
     const { el, req } = a, name = req.tool_name, input = req.input || {};
     let reply = { behavior: 'deny', message: name === 'ExitPlanMode' ? 'Keep planning; do not start yet.' : 'The user said no.' }, said = name === 'ExitPlanMode' ? 'Kept planning' : 'Denied';
     if (v === 'allow' || v === 'always') { reply = { behavior: 'allow', updatedInput: input, ...(v === 'always' ? { updatedPermissions: req.permission_suggestions } : {}) }; said = 'Allowed'; }
@@ -196,6 +203,7 @@ const ChatView = (() => {
       reply = { behavior: 'allow', updatedInput: { ...input, answers } }; said = 'You answered: ' + Object.values(answers).join('; ');
     }
     host({ op: 'answer', tab: t.id, request: id, reply });
+    host({ op: 'approved', title: t.title, text: `${w.text.split(':')[0]}: ${w.full}`, verdict: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answered' }[v] || v, from });
     answered(t, id, said, v !== 'deny');
   }
   /* a denied request keeps a way back: ask Claude to try again, or run the command yourself */

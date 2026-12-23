@@ -18,8 +18,14 @@ const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(
   return s.replace(/-1017$/,'').split('-').map(w=>w.replace(/^./,c=>c.toUpperCase())).join(' ').replace('Deepseek','DeepSeek').replace(/\bGlm\b/,'GLM').replace(/\bGpt\b/,'GPT').replace(/Qwen(\d)/,'Qwen $1'); };
 const ago = d => d<.05?'Just now':d<1?Math.max(1,Math.round(d*24))+'h ago':d<1.5?'Yesterday':d<30?Math.round(d)+' days ago':d<45?'1 month ago':Math.round(d/30)+' months ago';
 const heat = d => d<1?1:d<7?.78:d<30?.5:.24;
-/* a purple dot means a new message is waiting in this chat, or in one of these chats */
-const lamp = c => [c].flat().some(x => x.new) ? '<i class="lamp new" style="--c:var(--claude);--o:1" role="img" aria-label="New message" title="New message"></i>' : '';
+/* every dot in the app: [name, what it means, its colour, group]. Only colours you change are saved. */
+const DOT_LIST = [['new', 'New message waiting', '#a584ff', 'Chats'], ['work', 'Claude is working', '#ffffff', 'Chats'], ['chrome', 'Claude Chrome extension', '#ff9f0a', 'Chats'], ['play', 'Playwright', '#ff453a', 'Chats'], ['ask', 'Needs your answer', '#eab063', 'Chats'],
+  ['arun', 'Working', '#a584ff', 'Agents'], ['adone', 'Finished', '#7ee2a8', 'Agents'], ['afail', 'Failed', '#ff7a8c', 'Agents'], ['astop', 'Stopped', '#a5a2b8', 'Agents'],
+  ['claude', 'Claude models', '#a584ff', 'Graph and New chat window'], ['router', 'OpenRouter models', '#4f9dff', 'Graph and New chat window'], ['local', 'Local models', '#45d0bd', 'Graph and New chat window'],
+  ['tson', 'Connected', '#30d158', 'Tailscale'], ['tsstuck', 'On but not connected', '#ff453a', 'Tailscale'], ['tsoff', 'Off', '#6e6e78', 'Tailscale']];
+const isWorking = c => { try { return App.working(c.sid); } catch (e) { return c.live === 'busy'; } };
+/* one place beside a chat: small, white and glowing while Claude works, then purple once a new message is waiting */
+const lamp = c => [c].flat().some(isWorking) ? '<i class="lamp busy" role="img" aria-label="Claude is working" title="Claude is working"></i>' : [c].flat().some(x => x.new) ? '<i class="lamp new" style="--c:var(--d-new,#a584ff);--o:1" role="img" aria-label="New message" title="New message"></i>' : '';
 const brief = (t,p) => { const s=t.toLowerCase().startsWith(p.toLowerCase())?t.slice(p.length).replace(/^[\s\-:]+/,''):t; return s.length>3?s:t; };
 const plural = (n,w) => `${n} ${w}${n===1?'':'s'}`;
 
@@ -742,6 +748,9 @@ $('#dlgNew').addEventListener('close',()=>{ const ok=$('#dlgNew').returnValue===
 document.addEventListener('change',e=>{ const name=e.target.dataset?.projprofile; if(name) store.set('projectProfile',{...store.get('projectProfile',{}),[name]:e.target.value}); });
 document.addEventListener('click',e=>{ const id=e.target.closest('[data-useprofile]')?.dataset.useprofile; if(id){ store.set('profile',id); render(); } });
 
+function applyDots(again){ const mine=store.get('dots',{}), root=document.documentElement.style;
+  for(const [k,,usual] of DOT_LIST){ if(mine[k]) root.setProperty('--d-'+k,mine[k]); else root.removeProperty('--d-'+k); if(FAMILY[k]){ FAMILY[k].c=mine[k]||usual; root.setProperty('--'+k,FAMILY[k].c); } }
+  if(again){ for(const k of K.values()) k.el.style.setProperty('--c',FAMILY[family(k.c.m)].c); sum(ROOT); render(); } }
 function applyLook(){ document.documentElement.style.setProperty('--accent',look.accent); document.documentElement.dataset.density=look.density; store.set('look',look);
   $('#swatches').innerHTML=[['#a584ff','Violet'],['#5f9bff','Blue'],['#d68cff','Orchid'],['#c9d3ff','Ice']].map(([c,n])=>`<button type="button" data-accent="${c}" style="--c:${c}" aria-label="${n}" aria-pressed="${look.accent===c}"></button>`).join(''); $('#sDensity').value=look.density; $('#sMotion').value=look.motion; $('#sView').value=look.view; }
 $('#sDensity').onchange=e=>{look.density=e.target.value;applyLook()}; $('#sMotion').oninput=e=>{look.motion=+e.target.value;applyLook()}; $('#sView').onchange=e=>{look.view=e.target.value;applyLook()};

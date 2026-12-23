@@ -2,11 +2,13 @@
 """Orrelis Remote: your chats, on your phone, over Tailscale.
 
 Serves one small page and a few JSON calls. It only ever listens on your Tailscale
-address, and every request must carry the long random token from remote.json.
+address. Every request must carry the long random token from remote.json or, once a
+Work password is set (lock.py), a key handed out for that password. /work is the same
+page for a Home Assistant dashboard: it needs no token, only the password.
 Reading uses backend/scan.py; sending writes a small file to the app's inbox
 folder, and the Mac app runs the message in a chat that is already open.
 """
-import hmac, json, os, re, secrets, shutil, subprocess, sys, threading, time, unicodedata, uuid
+import hashlib, hmac, json, os, re, secrets, shutil, subprocess, sys, threading, time, unicodedata, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -21,6 +23,85 @@ COOKIE = "orrelis"
 OLD_COOKIE = "chatmander"  # phones linked before the app was renamed stay linked
 CACHE = {"projects": None, "at": 0}
 BIGGEST = 50_000_000  # bytes in one photo or file sent from the phone
+LOCK = SUPPORT / "lock.json"  # the scrambled Work password, written by lock.py
+RECORD = SUPPORT / "approval-record.jsonl"  # every answer to an approval, from any device
+ROUNDS, IDLE, TRIES, WAIT = 600_000, 600, 5, 900  # scrambling rounds, seconds until it locks, wrong tries, seconds shut out
+SESSIONS: dict = {}  # keys handed out since this server started; never saved
+WRONG: list = []  # when each recent wrong password was tried
+GATE = threading.Lock()  # one guess at a time, so many at once cannot get past the limit
+
+
+def scramble(password, salt, rounds):
+    """A slow one-way scramble, so a copied lock.json is hard to turn back into the password."""
+    plain = unicodedata.normalize("NFKC", password).encode()
+    return hashlib.pbkdf2_hmac("sha256", plain, bytes.fromhex(salt), rounds).hex()
+
+
+def note(what, device, **more):
+    """Add a line to the approval record."""
+    row = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "what": what, "from": device, **more}
+    with os.fdopen(os.open(RECORD, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as out:
+        out.write(json.dumps(row) + "\n")
+
+
+def record(limit=60):
+    """The newest lines of the approval record, newest first."""
+    try:
+        lines = RECORD.read_text(errors="replace").splitlines()[-limit:]
+    except OSError:
+        return []
+    rows = []
+    for line in reversed(lines):
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    return rows
+
+
+def unlock(password, device):
+    """Swap the right password for a key. Five wrong ones in a row shut everyone out for 15 minutes."""
+    with GATE:
+        now = time.time()
+        if WRONG and now - WRONG[-1] > WAIT:
+            WRONG.clear()
+        if len(WRONG) >= TRIES:
+            return 429, {"error": "wait", "minutes": max(1, round((WAIT - now + WRONG[-1]) / 60))}
+        saved = read("lock.json", {})
+        try:
+            right = hmac.compare_digest(scramble(password, saved["salt"], saved["rounds"]), saved["hash"])
+        except (KeyError, TypeError, ValueError):
+            return 409, {"error": "none"}  # no password set, or a damaged file: never let anyone in
+        if not right:
+            WRONG.append(now)
+            if len(WRONG) >= TRIES:
+                note("locked out after 5 wrong passwords", device)
+            return 403, {"error": "wrong", "left": TRIES - len(WRONG)}
+        WRONG.clear()
+        for old in [k for k, s in SESSIONS.items() if now - s["at"] > IDLE]:
+            SESSIONS.pop(old, None)
+        key = secrets.token_urlsafe(32)
+        SESSIONS[key] = {"at": now, "set": LOCK.stat().st_mtime_ns}
+        return 200, {"key": key}
+
+
+def unlocked(key, used):
+    """Is this key still good? Only real use keeps it alive, not the page checking for news. A new password ends it."""
+    session = SESSIONS.get(key)
+    if not session:
+        return False
+    if time.time() - session["at"] > IDLE or session["set"] != LOCK.stat().st_mtime_ns:
+        SESSIONS.pop(key, None)
+        return False
+    if used:
+        session["at"] = time.time()
+    return True
+
+
+def framers():
+    """Which addresses may show the Work page inside their own: your Home Assistant, and any "frames" in remote.json."""
+    listed = [read("homeassistant.json", {}).get("url", ""), *(CONFIG_DATA.get("frames") or [])]
+    return " ".join(m.group(0) for m in (re.match(r"https?://[\w.-]+(:\d+)?", str(a)) for a in listed) if m) or "'none'"
 
 
 def config():
@@ -103,7 +184,19 @@ def now_in(sid):
     file = SUPPORT / "live" / (sid + ".json")
     live = read("live/" + sid + ".json", {}) if file.exists() and time.time() - file.stat().st_mtime < 60 else {}
     return {"text": live.get("text", ""), "status": live.get("status", ""), "stamp": chat_stamp(sid), "chat": chats.get(sid), "moved": moved,
-            "approvals": [a for a in read("approvals.json", {}).get("list", []) if a.get("sid") == sid]}
+            "approvals": [a for a in waiting() if a.get("sid") == sid]}
+
+
+def waiting():
+    """Requests waiting for you, leaving out those of a window that has closed."""
+    found = []
+    for row in read("approvals.json", {}).get("list", []):
+        try:
+            os.kill(int(row.get("pid") or os.getpid()), 0)
+        except (OSError, ValueError):
+            continue
+        found.append(row)
+    return found
 
 
 def safe_name(name):
@@ -144,6 +237,20 @@ class Handler(BaseHTTPRequestHandler):
         pass  # the token is in URLs; never write requests to a log
 
     def allowed(self):
+        if LOCK.exists():  # sent as a header, never a cookie: other sites cannot send it, and pages inside pages lose cookies
+            return unlocked(self.headers.get("X-Session", ""), bool(self.headers.get("X-Used")))
+        return self.linked()
+
+    def device(self):
+        """Which kind of device is asking, for the approval record."""
+        agent = self.headers.get("User-Agent", "")
+        kind = next((name for word, name in [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "Mac")] if word in agent), "Another device")
+        return f"{kind}{' in Home Assistant' if 'Home Assistant' in agent else ''} ({self.client_address[0]})"
+
+    def refuse(self):
+        return self.send(401, {"error": "locked" if LOCK.exists() else "token"})
+
+    def linked(self):
         want = CONFIG_DATA["token"]
         given = ""
         for part in self.headers.get("Cookie", "").split(";"):
@@ -175,13 +282,17 @@ class Handler(BaseHTTPRequestHandler):
             if part:
                 key, _, value = part.partition("=")
                 params[key] = value
+        if path == "/work":  # nothing private in the page itself; everything it shows needs the password
+            return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8", [("Content-Security-Policy", "frame-ancestors " + framers())])
         if path == "/":
-            if not self.allowed():
+            if not self.linked():
                 return self.send(401, b"Open the full link, with the token.", "text/plain")
             cookie = f"{COOKIE}={CONFIG_DATA['token']}; Path=/; Max-Age=31536000; SameSite=Lax"
-            return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8", [("Set-Cookie", cookie)])
+            return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8", [("Set-Cookie", cookie), ("Content-Security-Policy", "frame-ancestors 'none'")])
         if not self.allowed():
-            return self.send(401, {"error": "token"})
+            return self.refuse()
+        if path == "/api/record":
+            return self.send(200, {"list": record()})
         if path == "/api/chats":
             return self.send(200, {"projects": scan()})
         if path == "/api/history":
@@ -190,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "sid"})
             return self.send(200, history(sid, min(int(params.get("limit", "200") or 200), 500)))
         if path == "/api/approvals":
-            return self.send(200, read("approvals.json", {"list": [], "at": ""}))
+            return self.send(200, {"list": waiting()})
         if path == "/api/stalled":
             return self.send(200, read("stalled.json", {"list": []}))
         if path == "/api/setups":
@@ -240,8 +351,22 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"id": folder.name, "name": file.name})
 
     def do_POST(self):
+        if self.path == "/api/unlock":
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size < 4000 or self.headers.get("Content-Type") != "application/json":  # a type other sites may not send
+                self.close_connection = True
+                return self.send(400, {"error": "bad"})
+            try:
+                password = str(json.loads(self.rfile.read(size))["password"])
+            except (ValueError, KeyError, TypeError):
+                return self.send(400, {"error": "bad"})
+            return self.send(*unlock(password, self.device()))
         if not self.allowed():
-            return self.send(401, {"error": "token"})
+            self.close_connection = True
+            return self.refuse()
+        if self.path == "/api/lock":
+            SESSIONS.pop(self.headers.get("X-Session", ""), None)
+            return self.send(200, {"ok": True})
         if self.path.startswith("/api/upload?name="):
             return self.upload(unquote(self.path.split("=", 1)[1].split("&")[0]))
         length = min(int(self.headers.get("Content-Length") or 0), 40000)
@@ -280,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
             v = body.get("v")
             if v not in ("allow", "deny") or not body.get("tab") or not body.get("request"):
                 return self.send(400, {"error": "bad answer"})
-            put("decisions", {"tab": body["tab"], "request": body["request"], "v": v})
+            put("decisions", {"tab": body["tab"], "request": body["request"], "v": v, "from": self.device()})
             return self.send(200, {"ok": True})
         return self.send(404, {"error": "not found"})
 

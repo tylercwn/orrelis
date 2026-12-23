@@ -423,7 +423,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var watchingDecisions = false
     var watchingInbox = false
     let connection = Connection()
-    lazy var phone: Phone = { let p = Phone(); p.answer = { [weak self] tab, request, v in self?.call("App.answer(\(js(tab)),\(js(request)),\(js(v)))") }; return p }()
+    lazy var phone: Phone = { let p = Phone(); p.answer = { [weak self] tab, request, v in self?.call("App.answer(\(js(tab)),\(js(request)),\(js(v)),'Phone notification')") }; return p }()
     var widened: (from: NSRect, to: NSRect)?
     let page = resources.appendingPathComponent("web/index.html")
 
@@ -764,6 +764,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "iterm": openInITerm(m)
         case "save": save(m)
         case "pending": publishApprovals(m)
+        case "approved": noteApproval(m)
+        case "record": call("Settings.record(\(js(approvalRecord())))")
         case "stalled": publishStalled(m["list"] as? [[String: Any]] ?? [])
         case "remote": if let data = m["data"] as? [String: Any] { publishRemote(data) }
         case "newwindow": newWindow()
