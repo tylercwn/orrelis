@@ -76,6 +76,7 @@
 
   .msg .files { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; } .msg .files span { background:rgba(255,255,255,.09); border-radius:8px; padding:4px 9px; font-size:12.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .msg code { font:13px "SF Mono",Menlo,monospace; background:rgba(255,255,255,.08); border-radius:5px; padding:1px 4px; }
+  .step summary { cursor:pointer; padding:11px 0; margin:-8px 0; font-size:13px; color:var(--soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .step summary b { color:var(--ink); } .step[open] summary { margin-bottom:0; }
   .msg.wait { opacity:.65; } .msg .state { font-size:11.5px; color:var(--soft); margin-top:4px; }
   .now { color:var(--soft); font-size:13px; text-align:center; padding:4px; animation:pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity:.4; } }
   .lamp { flex:none; width:9px; height:9px; border-radius:50%; background:var(--c); } .lamps { flex:none; display:flex; gap:6px; }
@@ -307,7 +308,7 @@ async function loadMessages(sid, jump) {
   lastMsgs = key;
   const near = jump || innerHeight + scrollY >= document.body.scrollHeight - 90;
   const list = messages(h.items || []); view.said = mine(list);
-  $('#msgs').innerHTML = (list.map(bubble).join('') || '<p class="empty">No messages yet.</p>') + '<div class="msgs" id="tail"></div>';
+  redraw($('#msgs'), (list.map(bubble).join('') || '<p class="empty">No messages yet.</p>') + '<div class="msgs" id="tail"></div>');
   paintTail();
   if (near) window.scrollTo(0, document.body.scrollHeight);
 }
@@ -318,7 +319,7 @@ function messages(items, results) {
     const content = typeof item.content === 'string' ? [{ type: 'text', text: item.content }] : item.content || [];
     for (const b of content) {
       if (b?.type === 'text') { const w = words(b.text); if (w) list.push({ who: item.type === 'user' ? 'You' : 'Claude', ...w }); }
-      else if (b?.type === 'tool_use') list.push(b.name === 'Bash' ? { who: 'Command', gear: '$ ' + (b.input?.command || '') } : { who: 'Tool', gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` });
+      else if (b?.type === 'tool_use') list.push(b.name === 'Bash' ? { who: 'Command', about: b.input?.description || b.input?.command, gear: '$ ' + (b.input?.command || '') } : { who: 'Tool', gear: `${b.name} ${JSON.stringify(b.input || {}).slice(0, 160)}` });
       else if (results && b?.type === 'tool_result') { const t = typeof b.content === 'string' ? b.content : (b.content || []).map(x => x.text || '').join('\n'); if (t.trim()) list.push({ who: b.is_error ? 'Did not work' : 'Result', gear: t.trim().slice(0, 1500) }); }
     }
   }
@@ -326,7 +327,13 @@ function messages(items, results) {
 }
 /* bold, code and headings; everything else stays as written */
 const rich = t => esc(t || '').replace(/^#{1,6} +(.+)$/gm, '<b>$1</b>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
-const bubble = m => m.gear !== undefined ? `<div class="msg ${m.you ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><div class="gear">${esc(m.gear)}</div></div>`
+const step = m => `<details class="msg claude step"><summary><b>${esc(m.who)}</b> ${esc(String(m.about || m.gear).slice(0, 160))}</summary><div class="gear">${esc(m.gear)}</div></details>`;
+/* redraw, keeping open the steps you opened */
+function redraw(box, html) {
+  const open = new Set([...box.querySelectorAll('.step[open] .gear')].map(x => x.textContent));
+  box.innerHTML = html; box.querySelectorAll('.step .gear').forEach(x => { if (open.has(x.textContent)) x.parentElement.open = true; });
+}
+const bubble = m => m.gear !== undefined && !m.you ? step(m) : m.gear !== undefined ? `<div class="msg ${m.you ? 'you' : 'claude'}"><div class="who">${esc(m.who)}</div><div class="gear">${esc(m.gear)}</div></div>`
   : `<div class="msg ${m.who === 'Claude' ? 'claude' : 'you'}"><div class="who">${esc(m.who)}</div><p>${m.who === 'Claude' ? rich(m.text) : esc(m.text || '')}</p>${fileList(m.files)}</div>`;
 /* Claude Code's own notes are left out, and a command shows as you typed it */
 function words(text) {
@@ -387,7 +394,7 @@ async function readAgent(a) {
       const low = body.scrollHeight - body.scrollTop - body.clientHeight < 60 && a.next > 0;
       a.html += messages(r.items, true).map(m => bubble(m.who === 'You' ? { ...m, who: 'Instructions' } : m)).join(''); a.next = r.total; if (known?.state === 'running') r.state = 'running'; /* the chat knows better than the file, which can be quiet for a while */
       const stoppable = known?.stop && r.state === 'running', html = `<p class="note">${esc(agentAbout(r))}</p>${stoppable ? '<div class="row" style="margin:0 0 12px"><button class="no" data-stopagent>Stop this agent</button></div>' : ''}<div class="msgs">${a.html}</div>`;
-      if (a.shown !== html) { const at = body.scrollTop; body.innerHTML = html; a.shown = html; body.scrollTop = low ? body.scrollHeight : at; }
+      if (a.shown !== html) { const at = body.scrollTop; redraw(body, html); a.shown = html; body.scrollTop = low ? body.scrollHeight : at; }
       if (r.state !== 'running') return;
     } else if (r) body.innerHTML = '<p class="empty">Nothing is recorded for this agent yet.</p>';
     await sleep(1500);

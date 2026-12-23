@@ -244,6 +244,8 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .msg.claude{color:var(--c-claude);padding:0 13px}
 .msg.shellcmd{color:var(--c-cmd);border-left:3px solid var(--c-cmd);background:rgba(255,255,255,.04);border-radius:0 9px 9px 0;padding:7px 12px}
 .msg.act{color:var(--c-act);border-left:3px solid var(--c-act);padding:3px 12px}
+.msg.step{margin-bottom:5px;padding-top:3px;padding-bottom:3px}.msg.step[open]{padding-bottom:8px}.msg.step+.msg:not(.step){margin-top:12px}
+.step>summary{cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.step[open]>summary{margin-bottom:4px}.step.bad>summary::before{content:'Did not work: ';color:#ff7a8c}
 .msg.note{color:var(--soft);text-align:center;font-size:.88em}.msg.working{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.4}}
 .msg.ask{border:1.5px solid var(--c-ask);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--c-ask) 8%,#0b0b11)}.msg.ask .who{color:var(--c-ask)}.msg.ask .body{white-space:normal}
 .bang{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--c-ask);color:#14120c;font-style:normal;font-weight:800;margin-right:4px}

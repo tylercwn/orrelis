@@ -63,6 +63,7 @@ const ChatView = (() => {
     const down = () => { if (on) log.scrollTop = log.scrollHeight; };
     log.addEventListener('wheel', e => { if (e.deltaY < 0 && -e.deltaY > Math.abs(e.deltaX) && log.scrollTop > 0 && !e.target.closest('pre')) on = false; }, { passive: true });
     log.addEventListener('scroll', () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 2) on = true; else if (log.scrollTop < last) on = false; last = log.scrollTop; });
+    log.addEventListener('toggle', e => { if (e.target.matches('.step')) on = log.scrollHeight - log.scrollTop - log.clientHeight < 2; }, true); /* opening a step to read it: do not scroll away */
     new MutationObserver(down).observe(log, { childList: true, subtree: true, characterData: true }); /* anything new */
     new ResizeObserver(() => { if (log.clientHeight) down(); else last = 0; }).observe(log); /* window, message box or tab changes */
     return { on: () => on, jump: () => { on = true; down(); } };
@@ -70,8 +71,8 @@ const ChatView = (() => {
 
   /* ----- putting things on screen ----- */
   function put(t, cls, who, html, before) {
-    const el = document.createElement('div'); el.className = 'msg ' + cls;
-    el.innerHTML = (who ? `<div class="who">${who}</div>` : '') + `<div class="body">${html}</div>`;
+    const step = /\bstep\b/.test(cls), el = document.createElement(step ? 'details' : 'div'), top = step ? 'summary' : 'div'; el.className = 'msg ' + cls; /* a step stays folded until you open it */
+    el.innerHTML = (who ? `<${top} class="who">${who}</${top}>` : '') + `<div class="body">${html}</div>`;
     if (t.moving) el.classList.add('fresh');
     t.log.insertBefore(el, before || null);
     return el;
@@ -105,7 +106,7 @@ const ChatView = (() => {
     if (name === 'AskUserQuestion') return t.uses.set(id, put(t, 'act', 'Claude asked you', (input.questions || []).map(q => esc(q.question)).join('<br>')));
     if (Agents.isAgent(name)) return t.uses.set(id, Agents.started(t, id, name, input));
     const bash = name === 'Bash';
-    const el = put(t, bash ? 'shellcmd' : 'act', bash ? `Command${input.description ? ` <span class="soft">${esc(input.description)}</span>` : ''}` : esc(name.replace(/^mcp__/, '').replace(/__/g, ' · ')),
+    const el = put(t, bash ? 'shellcmd step' : 'act step', `${bash ? 'Command' : esc(name.replace(/^mcp__/, '').replace(/__/g, ' · '))} <span class="soft">${esc(String((bash && input.description) || brief(input)).slice(0, 200))}</span>`,
       bash ? `<code class="run">$ ${esc(short(input.command))}</code>` : esc(short(brief(input))));
     t.uses.set(id, el);
   }
@@ -114,7 +115,8 @@ const ChatView = (() => {
     el.classList.add('over');
     if (Agents.result(t, id, text, failed) && !failed) return; /* what it found is inside its own box */
     if (!text) return;
-    el.insertAdjacentHTML('beforeend', `<details class="out${failed ? ' bad' : ''}"><summary>${failed ? 'Did not work' : 'Result'}</summary><pre>${esc(text)}</pre></details>`);
+    const step = el.matches('.step'); if (failed && step) el.classList.add('bad');
+    el.insertAdjacentHTML('beforeend', `<details class="out${failed ? ' bad' : ''}"${step ? ' open' : ''}><summary>${failed ? 'Did not work' : 'Result'}</summary><pre>${esc(text)}</pre></details>`);
   }
   /* one saved or incoming message from either side */
   function take(t, r) {
@@ -143,11 +145,13 @@ const ChatView = (() => {
   }
   function load(t, data) {
     const back = t.newest.on() ? null : t.log.scrollHeight - t.log.scrollTop; /* reading back: stay on the same messages */
+    const opened = [...t.uses].filter(([, el]) => el.matches('.step[open]')).map(([id]) => id);
     t.log.innerHTML = '';
     /* a mirror says so above the transcript, since the note below is replaced with every catch-up */
     if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear(); t.stream = null; t.raw = '';
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
     for (const r of data.items) take(t, r);
+    for (const id of opened) t.uses.get(id)?.setAttribute('open', '');
     if (!data.items.length) note(t, 'No messages yet.');
     Agents.ask(t);
     if (back === null) t.newest.jump(); else t.log.scrollTop = t.log.scrollHeight - back;
