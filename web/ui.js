@@ -43,7 +43,7 @@ const store = { get:(k,d)=>STATE[k]??d, set(k,v){ STATE[k]=v; host({op:'save',ke
 const chosen = project => [store.get('projectProfile',{})[project],store.get('profile')].find(id=>PROFILES.some(p=>p.id===id))||PROFILES[0]?.id;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const look = Object.assign({accent:'#a584ff',density:'cosy',motion:calm?0:.75,view:'graph'}, store.get('look',{}));
-const S = {view:look.view,back:'graph',space:null,sel:projects[0].id,q:'',sort:'recent',level:'overview',links:true,focus:null,treeOpen:new Set([...GROUPS,projects[0].id]),pins:store.get('pins2',{})};
+const S = {view:look.view,back:'graph',space:null,sel:projects[0]?.id||'d:~',q:'',sort:'recent',level:'overview',links:true,focus:null,treeOpen:new Set([...GROUPS,projects[0]?.id]),pins:store.get('pins2',{})};
 if(['graph','tree','grid'].includes(location.hash.slice(1))) S.view=location.hash.slice(1);
 
 const hit = s => !S.q || s.toLowerCase().includes(S.q);
@@ -88,7 +88,7 @@ function drawTree(){
   ${h?`<div class="row cols"><span>Name</span><span class="hide">Model</span><span class="r hide">Messages</span><span class="r">Last active</span></div><div role="tree" aria-label="Projects and chats">${h}</div>`:nothing()}</div>`;
   const first=$('#tree .row.on[role]')||$('#tree .row[role]'); if(first) first.tabIndex=0;
 }
-const nothing=()=>`<div class="none">Nothing matches “${esc(S.q)}”. Try a project name or a word from the chat title.</div>`;
+const nothing=()=>!projects.length?`<div class="none">No chats on this Mac yet. Start one and it will show up here.<br><br><button class="primary" data-act="new">New chat</button></div>`:`<div class="none">Nothing matches “${esc(S.q)}”. Try a project name or a word from the chat title.</div>`;
 const sortBox=()=>`<select data-sort aria-label="Sort by">${[['recent','Most recent'],['name','Name'],['size','Most chats']].map(([v,n])=>`<option value="${v}" ${S.sort===v?'selected':''}>${n}</option>`).join('')}</select>`;
 
 const notes={};
@@ -124,7 +124,7 @@ function drawInfo(){
 }
 
 function setView(v){ try{ App.look(); }catch{} if(v==='project'&&S.view!=='project') S.back=S.view; if(v==='graph'&&S.view!=='graph'){ const p=P[C[S.sel]?.pid||S.sel]; if(p){ const id=C[S.sel]?S.sel:p.chats[0].id; S.view=v; const sel=!!C[S.sel]; requestAnimationFrame(()=>requestAnimationFrame(()=>showInGraph(id,sel))); } } S.view=v; render(); try{ App.saveSession(); }catch{} }
-function render(){ if(S.view!=='grid'&&arranging){ fillGaps(); arranging=false; }
+function render(){ $('#empty').hidden=!!projects.length; if(!projects.length) $('#empty').innerHTML=nothing(); if(S.view!=='grid'&&arranging){ fillGaps(); arranging=false; }
   for(const v of ['graph','tree','grid','project','term','cmds']) $('#'+v).hidden=S.view!==v;
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===(S.view==='project'?S.back:S.view)));
   if(typeof drawNav==='function') drawNav(); if(S.view==='term'||S.view==='cmds'){ $('#info').hidden=true; S.view==='term'?App.draw():App.drawCommands(); return; } drawInfo();
@@ -162,7 +162,7 @@ const view={x:0,y:0,z:0}, cam={x:0,y:0,z:1,ready:false}, TREE={top:-400,min:-400
 /* ----- the folder tree: read from where each chat was run, then your own edits applied on top (the real folders are never touched) ----- */
 const NODES=new Map(), NODE_OF={};
 const mk=(id,path,name,parent)=>{ const n={id,path,name0:name,name,real:parent,parent,kids:[],chats:[],x:0,y:0,tx:0,ty:0,sx:0,sy:0,ph:NODES.size*1.7,stacks:[],chatH:0}; NODES.set(id,n); parent?.kids.push(n); return n; };
-const TOP=DATA.every(p=>p.chats.every(c=>c.f==='~/Documents'||c.f.startsWith('~/Documents/')))?'~/Documents':'~';
+const TOP=DATA.length&&DATA.every(p=>p.chats.every(c=>c.f==='~/Documents'||c.f.startsWith('~/Documents/')))?'~/Documents':'~';
 const ROOT=mk('d:'+TOP,TOP,TOP==='~'?'Home':'Documents',null);
 /* put a chat on the folder it was run in, making any folders not seen yet; REAL lists every real folder */
 const REAL=[ROOT];
@@ -432,7 +432,7 @@ area.addEventListener('keydown',e=>{ const name=e.target.closest?.('.sname'); if
   if(e.key==='Enter'){ e.preventDefault(); e.stopPropagation(); resume(id); } });
 area.addEventListener('focusout',e=>{ if(e.target.closest?.('.sname')) renamed(e.target); });
 new ResizeObserver(()=>{ const r=area.getBoundingClientRect(); if(!r.width) return; const d=devicePixelRatio||1, shift=view.z?(r.width-W)/2/view.z:0; view.x+=shift; cam.x+=shift; W=r.width;H=r.height; cv.width=W*d;cv.height=H*d; ctx.setTransform(d,0,0,d,0,0);
-  if(!view.z){ open=NODE_OF[projects[0].chats[0].id]; S.sel=open.id; view.z=clamp(Math.max(startZ(),MINCARD),.2,maxZ); render(); for(const n of NODES.values()){ n.x=n.tx; n.y=n.ty; } const r=rest(open); anchor(open,r.x,r.y); }
+  if(!view.z){ open=NODE_OF[projects[0]?.chats[0].id]||null; S.sel=(open||ROOT).id; view.z=clamp(Math.max(startZ(),MINCARD),.2,maxZ); render(); for(const n of NODES.values()){ n.x=n.tx; n.y=n.ty; } if(!open) return anchor(ROOT,W/2,H-110,startZ()); const r=rest(open); anchor(open,r.x,r.y); }
   else { layout(); if(open&&!editing){ const r=rest(open); anchor(open,r.x,r.y); } } }).observe(area);
 
 /* ---------- Desk: the grid view is a desktop of shortcuts and filter blocks on a strict grid ---------- */
@@ -732,13 +732,13 @@ document.addEventListener('click',e=>{ const ref=e.target.closest('[data-pin]')?
 
 /* ---------- Actions ---------- */
 let extraFolder=null;
-function openNew(){ const pid=P[S.sel]?S.sel:C[S.sel]?.pid||NODES.get(S.sel)?.best?.pid||projects[0].id; extraFolder=null; $('#nProject').innerHTML=projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join(''); $('#nName').value=''; $('#nMode').value=''; listFolders(); $('#dlgNew').showModal(); }
+function openNew(){ const pid=P[S.sel]?S.sel:C[S.sel]?.pid||NODES.get(S.sel)?.best?.pid||projects[0]?.id; extraFolder=null; $('#nProject').parentElement.hidden=!projects.length; $('#nProject').innerHTML=projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join(''); $('#nName').value=''; $('#nMode').value=''; listFolders(); $('#dlgNew').showModal(); }
 /* the folders this project's chats were run in; the one you are looking at is picked first */
 function listFolders(){ const p=P[$('#nProject').value], here=NODES.get(S.sel)?.path||C[S.sel]?.f;
-  const list=[...new Set([...(extraFolder?[extraFolder]:[]),...(here&&NODES.get('d:'+here)?.best?.pid===p.id?[here]:[]),...p.chats.filter(c=>!c.x).map(c=>c.f)])];
+  const list=[...new Set([...(extraFolder?[extraFolder]:[]),...(here&&NODES.get('d:'+here)?.best?.pid===p?.id&&p?[here]:[]),...(p?.chats||[]).filter(c=>!c.x).map(c=>c.f)])];
   $('#nFolder').innerHTML=list.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join('')||'<option value="">Choose a folder</option>'; listProfiles(); }
 function pickedFolder(f){ extraFolder=f; listFolders(); $('#nFolder').value=f; summary(); }
-function listProfiles(){ const p=P[$('#nProject').value], pre=chosen(p.name);
+function listProfiles(){ const p=P[$('#nProject').value], pre=chosen(p?.name);
   $('#nProfiles').innerHTML=PROFILES.map(m=>`<label><input type="radio" name="prof" value="${esc(m.id)}" ${m.id===pre?'checked':''}><i class="lamp" style="--c:${FAMILY[m.family].v}"></i><span class="clip">${esc(m.name)}<br><span class="soft small">${esc(m.note||'')}</span></span><span></span></label>`).join(''); summary(); }
 function summary(){ const m=document.querySelector('[name=prof]:checked'); $('#nSummary').textContent=$('#nFolder').value?`Starts Claude Code in ${$('#nFolder').value} with ${PROFILES.find(x=>x.id===m?.value)?.name}, in ${$('#nTerm').value==='app'?'this app':'iTerm'}.`:'Choose a folder to start in.'; }
 $('#formNew').addEventListener('change',e=>e.target.id==='nProject'?listFolders():summary());

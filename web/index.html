@@ -142,6 +142,7 @@ input[type=radio],input[type=range]{accent-color:var(--accent)}
 .foot{display:flex;gap:10px;align-items:center}
 .swatches{display:flex;gap:10px}.swatches button{width:30px;height:30px;border-radius:50%;background:var(--c)}.swatches [aria-pressed=true]{box-shadow:0 0 0 3px var(--coal),0 0 0 5px var(--text)}
 #toast{pointer-events:none;position:fixed;left:50%;top:62px;transform:translateX(-50%);background:var(--lift);border:1px solid #454260;padding:11px 17px;border-radius:11px;max-width:min(560px,90vw);box-shadow:0 12px 40px rgba(0,0,0,.6);z-index:20}
+#empty{position:absolute;inset:0 0 auto;top:22%;z-index:2}
 .none{padding:56px 20px;text-align:center;color:var(--soft)}
 @media(max-width:1080px){.info{position:absolute;right:0;top:54px;bottom:0;z-index:5}.ws{grid-template-columns:1fr}.key{display:none}}
 @media(max-width:620px){.app{grid-template-columns:0 minmax(0,1fr) auto}.row,.ws .row{grid-template-columns:minmax(0,1fr) 84px}.row .hide{display:none}.switch button{padding:4px 9px}kbd{display:none}.two{grid-template-columns:1fr}.info{width:min(292px,90vw)}}
@@ -393,7 +394,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
   <main>
     <section class="view" id="graph" aria-label="Graph view">
       <canvas id="cv" role="img" aria-label="Live map of your folders and the chats in the open one. Tree view shows the same items as a keyboard-friendly list."></canvas>
-      <div id="boxes"></div><div id="newSubject" hidden>Drop here to start a new subject</div>
+      <div id="boxes"></div><div id="empty" hidden></div><div id="newSubject" hidden>Drop here to start a new subject</div>
       <div class="tools">
         <div class="bar" role="group" aria-label="Move through the tree"><button data-act="down" title="Down the branch, or press the down arrow" aria-label="Down">↓</button><button data-act="up" title="Up the branch, or press the up arrow" aria-label="Up">↑</button></div>
         <div class="bar" role="group" aria-label="Zoom"><button data-zoom="0.8" aria-label="Zoom out">−</button><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-act="fit" title="Whole tree" aria-label="Whole tree">⤢</button></div>

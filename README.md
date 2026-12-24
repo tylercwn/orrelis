@@ -32,8 +32,17 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 
 - macOS 13 or later on Apple silicon
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in
-- Xcode Command Line Tools, to build (`xcode-select --install`)
+- Xcode or its Command Line Tools (`xcode-select --install`): Orrelis reads your chats with the Python that comes with them
 - Optional: Claude Code Router, iTerm2, Tailscale
+
+## Download
+
+1. Get `Orrelis-1.0.zip` from the [latest release](https://github.com/tylercwn/orrelis/releases/latest) and open it.
+2. Drag **Orrelis** into Applications and open it.
+3. macOS will stop it, because the app is not notarised by Apple. Choose **Done**, not Move to Bin.
+4. Open **System Settings > Privacy & Security**, scroll down to the line about Orrelis and choose **Open Anyway**. This is needed once.
+
+If you would rather not trust a download, build it yourself:
 
 ## Build and run
 
@@ -44,7 +53,7 @@ cd orrelis
 open dist/Orrelis.app
 ```
 
-To install it, drag `dist/Orrelis.app` into Applications. The build is signed for your own Mac only; if you share the app itself, other Macs will warn that it is from an unidentified developer.
+To install it, drag `dist/Orrelis.app` into Applications. An app you build yourself opens without the warning above.
 
 ## Privacy
 
