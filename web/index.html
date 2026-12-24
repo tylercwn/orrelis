@@ -265,7 +265,7 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .slash{position:absolute;left:14px;right:14px;bottom:100%;max-width:880px;margin:0 auto;max-height:260px;overflow:auto;background:#1b1a27;border:1px solid var(--line);border-radius:11px;padding:5px;z-index:5}.slash[hidden]{display:none}
 .slash button{display:flex;gap:10px;width:100%;text-align:left;padding:6px 9px;border-radius:7px}.slash button b{flex:none}.slash button[aria-selected=true]{background:var(--lift)}
 #terms{flex:1;min-height:0;position:relative}.termbox{position:absolute;inset:6px 4px 4px 10px}.termbox[hidden]{display:none}
-#terms.none::before{content:'No chats open. Pick one from Graph, Tree or Grid, or press New chat.';position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);padding:20px;text-align:center}
+#terms.none::before{content:'No chats open. Pick one from Graph, Approvals or Grid, or press New chat.';position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);padding:20px;text-align:center}
 .cmd{border-radius:11px;background:rgba(255,255,255,.045);padding:10px 12px;margin-bottom:8px}
 .cmd header{display:flex;gap:12px;justify-content:space-between}.cmd header .clip{font-weight:600;font-size:13px}.cmd header .small{flex:none}
 .cmd pre{margin:7px 0;font:12px/1.5 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;user-select:text;-webkit-user-select:text}
@@ -387,14 +387,14 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
     <button class="icon" data-act="side" aria-label="Show or hide sidebar"><svg width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5" rx="3"/><path d="M6.5 1v12"/></svg></button>
     <button class="icon" data-act="web" aria-label="Show or hide websites and mockups" title="Websites and mockups"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z"/></svg></button>
     <div class="switch" role="group" aria-label="View">
-      <button data-view="graph">Graph</button><button data-view="tree">Tree</button><button data-view="grid">Grid</button><button data-view="term">Chats</button><button data-view="cmds">Commands</button>
+      <button data-view="graph">Graph</button><button data-view="appr">Approvals</button><button data-view="grid">Grid</button><button data-view="term">Chats</button><button data-view="cmds">Commands</button>
     </div>
     <label class="search"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="m9.6 9.6 3.6 3.6"/></svg>
       <input id="q" type="search" placeholder="Search projects and chats" aria-label="Search projects and chats"><kbd>⌘ K</kbd></label>
   </header>
   <main>
     <section class="view" id="graph" aria-label="Graph view">
-      <canvas id="cv" role="img" aria-label="Live map of your folders and the chats in the open one. Tree view shows the same items as a keyboard-friendly list."></canvas>
+      <canvas id="cv" role="img" aria-label="Live map of your folders and the chats in the open one. The Tree button in the search box shows the same items as a keyboard-friendly list."></canvas>
       <div id="boxes"></div><div id="empty" hidden></div><div id="newSubject" hidden>Drop here to start a new subject</div>
       <div class="tools">
         <div class="bar" role="group" aria-label="Move through the tree"><button data-act="down" title="Down the branch, or press the down arrow" aria-label="Down">↓</button><button data-act="up" title="Up the branch, or press the up arrow" aria-label="Up">↑</button></div>
@@ -409,7 +409,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
     <section class="view" id="tree" aria-label="Tree view" hidden></section>
     <section class="view" id="grid" aria-label="Grid view" hidden></section>
     <section class="view" id="project" aria-label="Project workspace" hidden></section>
-    <section class="view" id="term" aria-label="Open chats" hidden><div id="tabs" role="tablist"></div><div id="termbar" hidden></div><div id="terms" class="none"></div></section>
+    <section class="view" id="term" aria-label="Open chats" hidden><div id="tabs" role="tablist"></div><div id="termbar" hidden></div><div id="terms" class="none"></div><div id="apprBar"></div><div id="apprBoxes"><p class="none" hidden></p></div><div id="apprFoot" class="cfoot"><div class="composer"><textarea rows="1" placeholder="Type here, then click a chat" aria-label="Message for the chat you click next"></textarea></div></div></section>
     <section class="view" id="cmds" aria-label="Commands" hidden><div class="pad"><div class="headline"><h1 class="grow">Commands</h1><div class="seg"><button data-cmd="app">Started by the app</button><button data-cmd="chats">Run inside chats</button></div></div>
       <div class="cmdtools"><input class="field" id="cmdFind" type="search" placeholder="Search commands" aria-label="Search commands"><span id="cmdOnly"></span></div><p class="soft small" id="cmdNote" style="margin-bottom:12px"></p><div id="cmdList"></div></div></section>
   </main>
@@ -493,7 +493,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
       <fieldset><legend>Accent colour</legend><div class="swatches" id="swatches"></div></fieldset>
       <label>Spacing<select id="sDensity"><option value="cosy">Comfortable</option><option value="compact">Compact</option></select></label>
       <label>Graph motion<input type="range" id="sMotion" min="0" max="1" step="0.25"></label>
-      <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="tree">Tree</option><option value="grid">Grid</option></select></label></section>
+      <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="appr">Approvals</option><option value="grid">Grid</option></select></label></section>
     <section data-panel="chat"><h3>Chat</h3>
       <div class="seg"><button type="button" data-sub-go="look">Colours and text</button><button type="button" data-sub-go="model">Model and behaviour</button></div>
       <div data-subpanel="look" class="stack"><div id="chatColours"></div><div id="chatSizes" class="two"></div><button type="button" class="plain" id="cReset">Reset colours and text</button></div>
@@ -546,6 +546,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 <script src="shortcuts.js"></script>
 <script src="status.js"></script>
 <script src="settings.js"></script>
+<script src="approvals.js"></script>
 <script src="side.js"></script>
 <script src="links.js"></script>
 <script src="panels.js"></script>

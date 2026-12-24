@@ -406,7 +406,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   function mount(t) {
     t.uses = new Map(); t.asks = new Map();
     t.el.className = 'chatpane';
-    t.el.innerHTML = `<div class="chead"><div class="grow"><b class="clip ctitle"></b><span class="clip soft small cfolder"></span></div>
+    t.el.innerHTML = `<div class="chead"><button class="icon backb" data-tool="back" title="Back to all the boxes" aria-label="Back to all the boxes">‹</button><div class="grow"><b class="clip ctitle"></b><span class="clip soft small cfolder"></span></div>
 <button class="icon" data-tool="pinside" aria-label="Pin">${ICON.pin}</button><button class="icon" data-tool="iterm" title="Open in iTerm" aria-label="Open in iTerm">${ICON.term}</button><button class="icon" data-hmenu title="More" aria-label="More">${ICON.more}</button></div>
 <div class="hmenu" hidden><button data-tool="pin">Add to desktop</button><button data-tool="ran">Commands</button><button data-tool="switch">Terminal view</button><button data-tool="fork">Fork chat</button><button data-tool="close">Close chat</button><button data-tool="colours">Settings</button></div>
 <div class="clog" tabindex="0"></div>
@@ -520,5 +520,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; settle(t); }, MODES, EFFORTS };
+  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; settle(t); }, MODES, EFFORTS };
 })();

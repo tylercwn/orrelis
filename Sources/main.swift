@@ -653,6 +653,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         ready = web.url?.path == page.path
         if ready { window.makeFirstResponder(web); prices() }
         #if SELFTEST
+        if ready, let wide = ProcessInfo.processInfo.environment["CC_WIDE"].flatMap(Double.init) { window.setContentSize(NSSize(width: wide, height: 860)) }
         if ready { selfTest() }
         #endif
     }
@@ -749,6 +750,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
                 let result = scanner(["history", "--sid", sid, "--limit", String(limit)])
                 let parsed = (try? JSONSerialization.jsonObject(with: result.out)) ?? ["items": [], "earlier": 0] as [String: Any]
                 DispatchQueue.main.async { self.call("App.history(\(js(tab)),\(js(parsed)))") }
+            }
+        case "tails":
+            let sids = (m["sids"] as? [String] ?? []).filter(isUUID).prefix(40).joined(separator: ",")
+            DispatchQueue.global(qos: .userInitiated).async {
+                let parsed = (try? JSONSerialization.jsonObject(with: scanner(["tails", "--sids", sids]).out)) ?? [String: Any]()
+                DispatchQueue.main.async { self.call("Approvals.tails(\(js(parsed)))") }
             }
         case "agents", "agent": readHelpers(op, tab, m)
         case "live": shareLive(m)

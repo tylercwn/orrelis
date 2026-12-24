@@ -35,7 +35,8 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 ## What it does
 
 - **Finds every chat** in `~/.claude/projects`, plus chats kept separately by Claude Code Router setups, with titles, folders, models and when you last used them.
-- **Three views:** a graph of your folders with chats stacked above them, a keyboard-friendly tree, and a grid desktop you arrange yourself.
+- **Approvals tab:** your 10 latest chats as large boxes, each with its title, last message and any waiting **Allow** and **Deny** buttons. Click a box to open that chat in the middle with the others around it; click any other box to go back. Filters show chats that need you, have something new, are working, open or pinned, or belong to one project.
+- **More views:** a graph of your folders with chats stacked above them, and a grid desktop you arrange yourself. A keyboard-friendly tree opens from the search box.
 - **Chats inside the app:** a proper chat screen with streamed replies, tool calls, file edits shown as diffs, and approval buttons. Or switch to Claude Code's own terminal screen, or open the chat in iTerm.
 - **Approvals without the hunt:** anything waiting for you shows in the sidebar; press Enter to approve the request in the chat you are in. A denied request keeps "Try again" and "Run it here".
 - **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
@@ -142,7 +143,7 @@ Open Orrelis once, then:
 The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
 
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
-- What the phone can do: tap the **menu button** for every chat, searchable, and the **Orrelis logo** to go home. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. A new chat, with photos and files if you like, can only start in a folder you already use.
+- What the phone can do: tap the **menu button** for the sections (**Home**, **Approvals**, **New chat**, **Approval record**) and every chat, searchable, and the **Orrelis logo** to go home. **Approvals** shows the same boxes and filters as on the Mac. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. A new chat, with photos and files if you like, can only start in a folder you already use.
 - Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
 - While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. The reply appears as it is written.
 - **+** adds photos and files (up to 10, 50 MB each). They are moved into that chat's folder on the Mac and never replace a file: a second `notes.txt` becomes `notes 2.txt`.

@@ -2,7 +2,7 @@
 """Read Claude Code's chat files (never changing them) and report what the app needs.
 
 `scan.py` prints the chats as JSON. `scan.py commands [--sid ID] [--q TEXT]` prints saved commands.
-`scan.py history --sid ID [--limit N]` prints the end of one chat.
+`scan.py history --sid ID [--limit N]` prints the end of one chat. `scan.py tails --sids ID,ID` prints the last words of several.
 Only files that grew since last time are read again. Must run on the Python that ships with macOS (3.9).
 """
 import json
@@ -342,6 +342,49 @@ def history(sid, limit=300):
     return {"items": [clipped(i) for i in items[-limit:]], "earlier": max(0, len(items) - limit)}
 
 
+def last_words(path):
+    """The newest message of a chat and, if that is Claude's, what you said before it. Only the end of the file is read."""
+    size = path.stat().st_size
+    for back in (1 << 18, 1 << 22):  # a long run of tool results can push the last words further up
+        with path.open("rb") as handle:
+            handle.seek(max(0, size - back))
+            lines = handle.read().split(b"\n")
+        found = {"by": "", "text": "", "you": ""}
+        for raw in reversed(lines[1:] if size > back else lines):
+            try:
+                record = json.loads(raw)
+            except ValueError:
+                continue
+            kind = record.get("type") if isinstance(record, dict) else ""
+            if kind not in ("user", "assistant") or record.get("isSidechain") or record.get("isMeta") or record.get("isCompactSummary"):
+                continue
+            body = (record.get("message") or {}).get("content")
+            blocks = [{"type": "text", "text": body}] if isinstance(body, str) else [b for b in body or [] if isinstance(b, dict)]
+            text = "\n\n".join(b.get("text") or "" for b in blocks if b.get("type") == "text").strip()
+            if not text or kind == "user" and text.startswith(("<", "[Request interrupted", "Caveat:")):
+                continue
+            if not found["text"]:
+                found.update(by="you" if kind == "user" else "claude", text=redact(text[:4000])[:2000])
+            if kind == "user":
+                return dict(found, you=redact(text[:1000])[:200])
+        if found["text"] or size <= back:
+            break
+    return found
+
+
+def tails(sids):
+    """The last words of several chats at once."""
+    found = {}
+    for root, _ in stores():
+        for path in root.glob("*/*.jsonl"):
+            if path.stem in sids and path.stem not in found:
+                try:
+                    found[path.stem] = last_words(path)
+                except OSError:
+                    continue
+    return found
+
+
 def helper_facts(meta_file, full=False):
     """One helper agent: who it is, whether it has finished, and (when asked, or still going) what it is doing."""
     try:
@@ -419,6 +462,8 @@ def main(argv):
         options = dict(zip(argv[1::2], argv[2::2]))
         sid = options.get("--sid", "")
         result = history(sid, int(options.get("--limit", "300"))) if re.fullmatch(r"[0-9a-fA-F-]{36}", sid) else {"items": [], "earlier": 0}
+    elif argv[:1] == ["tails"]:
+        result = tails(set((argv + ["", ""])[2].split(",")[:40]))
     elif argv[:1] in (["agents"], ["agent"]):
         options = dict(zip(argv[1::2], argv[2::2]))
         sid = options.get("--sid", "")

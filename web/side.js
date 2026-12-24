@@ -168,7 +168,7 @@ addEventListener('pointerdown', e => { const input = $('#nav input.rename'); if 
 
 /* folder shortcuts open that folder's chat list; on the Chats and Commands screens the Spaces do too */
 $('#nav').addEventListener('click', e => {
-  const spaces = S.view === 'term' || S.view === 'cmds' ? ',[data-space]' : '';
+  const spaces = ['term', 'cmds', 'appr'].includes(S.view) ? ',[data-space]' : '';
   const b = e.target.closest('[data-open],[data-more],[data-web],[data-rename],[data-yes],[data-no],[data-goto],[data-project],[data-folder]' + spaces); if (!b) return;
   e.stopPropagation();
   const d = b.dataset;

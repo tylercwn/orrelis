@@ -44,6 +44,7 @@ const chosen = project => [store.get('projectProfile',{})[project],store.get('pr
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const look = Object.assign({accent:'#a584ff',density:'cosy',motion:calm?0:.75,view:'graph'}, store.get('look',{}));
 const S = {view:look.view,back:'graph',space:null,sel:projects[0]?.id||'d:~',q:'',sort:'recent',level:'overview',links:true,focus:null,treeOpen:new Set([...GROUPS,projects[0]?.id]),pins:store.get('pins2',{})};
+if(S.view==='tree') S.view='appr'; /* the tab that took Tree's place */
 if(['graph','tree','grid'].includes(location.hash.slice(1))) S.view=location.hash.slice(1);
 
 const hit = s => !S.q || s.toLowerCase().includes(S.q);
@@ -125,9 +126,9 @@ function drawInfo(){
 
 function setView(v){ try{ App.look(); }catch{} if(v==='project'&&S.view!=='project') S.back=S.view; if(v==='graph'&&S.view!=='graph'){ const p=P[C[S.sel]?.pid||S.sel]; if(p){ const id=C[S.sel]?S.sel:p.chats[0].id; S.view=v; const sel=!!C[S.sel]; requestAnimationFrame(()=>requestAnimationFrame(()=>showInGraph(id,sel))); } } S.view=v; render(); try{ App.saveSession(); }catch{} }
 function render(){ $('#empty').hidden=!!projects.length; if(!projects.length) $('#empty').innerHTML=nothing(); if(S.view!=='grid'&&arranging){ fillGaps(); arranging=false; }
-  for(const v of ['graph','tree','grid','project','term','cmds']) $('#'+v).hidden=S.view!==v;
+  for(const v of ['graph','tree','grid','project','term','cmds']) $('#'+v).hidden=S.view!==v&&!(v==='term'&&S.view==='appr');
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===(S.view==='project'?S.back:S.view)));
-  if(typeof drawNav==='function') drawNav(); if(S.view==='term'||S.view==='cmds'){ $('#info').hidden=true; S.view==='term'?App.draw():App.drawCommands(); return; } drawInfo();
+  if(typeof drawNav==='function') drawNav(); if(typeof Approvals!=='undefined'&&S.view!=='appr') Approvals.view(false); if(['term','cmds','appr'].includes(S.view)){ $('#info').hidden=true; if(S.view==='cmds') App.drawCommands(); else App.draw(); if(S.view==='appr') Approvals.view(true); return; } drawInfo();
   if(S.view==='tree') drawTree(); else if(S.view==='grid') drawGrid(); else if(S.view==='project') drawProject(); else layout();
 }
 let toastT; const toast=m=>{ const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,5200); };
@@ -759,7 +760,7 @@ const ACT={ new:openNew, newwindow(){ host({op:'newwindow'}); }, resetsubj(){ de
   closeinfo(){S.sel=null;render()}, foldall(){S.treeOpen.clear();GROUPS.forEach(g=>S.treeOpen.add(g));render()}, resume(){resume(S.sel,{profile:$('#resumeWith')?.value})}, iterm(){resume(S.sel,{where:'iterm',profile:$('#resumeWith')?.value})}, chatcmds(){App.commandsFor(C[S.sel].sid)}, editprofiles(){host({op:'editProfiles'})},
   };
 document.addEventListener('click',e=>{ const t=e.target.closest('[data-act],[data-view],[data-zoom],[data-space],[data-project],[data-twist],[data-sel],[data-accent]'); if(!t) return; const d=t.dataset;
-  if(d.act) ACT[d.act](); else if(d.view) setView(d.view); else if(d.zoom) zoom(+d.zoom); else if(d.accent){look.accent=d.accent;applyLook();render()}
+  if(d.act) ACT[d.act](); else if(d.view) d.view==='appr'?Approvals.home():setView(d.view); else if(d.zoom) zoom(+d.zoom); else if(d.accent){look.accent=d.accent;applyLook();render()}
   else if('space' in d){ spaceTo(d.space||null); }
   else if(d.project){ S.sel=d.project; setView('project'); $('#project').scrollTop=0; }
   else if(d.twist){ S.treeOpen.has(d.twist)?S.treeOpen.delete(d.twist):S.treeOpen.add(d.twist); if(P[d.twist]) S.sel=d.twist; glide('#tree .row[role]',render); refocus('twist',d.twist); }
@@ -789,7 +790,7 @@ document.addEventListener('click',e=>{ if(qsug&&!e.target.closest('.search')) qs
 document.addEventListener('keydown', e => {
   if (e.key !== 'Tab' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   const pane = document.querySelector('#term:not([hidden]) .chatpane:not([hidden])');
-  if (!pane || document.querySelector('dialog[open]')) return;
+  if (!pane || !pane.offsetWidth || document.querySelector('dialog[open]')) return;
   const box = pane.querySelector('textarea');
   if (e.target === box && pane.querySelector('.slash:not([hidden])')) return; /* the slash list uses Tab to pick a command */
   const ring = [box, pane.querySelector('[data-menu="effort"]'), pane.querySelector('[data-send]'), document.querySelector('aside .primary[data-act="new"]'), $('#q')].filter(Boolean);

@@ -87,6 +87,12 @@ class Reading(unittest.TestCase):
         self.assertEqual((len(recent["items"]), recent["earlier"] > 0), (2, True))
         self.assertNotIn("000000000000", json.dumps(recent))
 
+        last = scan.tails({SID, "nothing"})  # a helper's words, steps and half-written lines do not count, and keys are hidden
+        self.assertEqual(list(last), [SID])
+        self.assertEqual((last[SID]["by"], last[SID]["text"]), ("you", "my key is [key hidden]"))
+        chat.write_text(chat.read_text() + line("assistant", [{"type": "text", "text": "All **done**"}]) + bash(9, "ls") + '{"half')
+        self.assertEqual({k: scan.last_words(chat)[k] for k in ("by", "text", "you")}, {"by": "claude", "text": "All **done**", "you": "my key is [key hidden]"})
+
 
 class Helpers(unittest.TestCase):
     """What a helper agent did is found by the step that started it, and read on from where the reader stopped."""

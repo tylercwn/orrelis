@@ -274,3 +274,42 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 #scChats button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 28%,transparent)}
 
 #newVer:not([hidden]){width:100%;justify-content:center;margin-bottom:6px;border-color:var(--accent);color:var(--text)}
+
+/* ----- Approvals: boxes in a grid, or gathered round the open chat ----- */
+#apprBar,#apprBoxes,#apprFoot,.backb{display:none}
+.appr #apprBoxes,.appr:not(.open) #apprFoot{display:block}
+.appr:not(.open) #terms,.appr #termbar,.appr #tabs{display:none}
+.appr:not(.open) #apprBar{display:flex;gap:10px;align-items:center;flex:none;padding:10px 12px}
+#apprBar button{white-space:nowrap;padding-left:8px;padding-right:8px}#apprBar .num{color:var(--c-ask)}#apprBar .seg{flex:none}#apprBar select{flex:0 1 200px;width:100px;min-width:96px;margin-left:auto;padding:5px 9px;font-size:12.5px}
+#apprFoot{position:absolute;left:0;right:0;bottom:0;z-index:2}
+#apprBoxes{position:absolute;left:0;right:0;top:0;bottom:90px;overflow:hidden}
+.appr:not(.open) #apprBoxes{top:54px;overflow:auto;scrollbar-width:none;overscroll-behavior:contain}
+.appr.open #apprBoxes{pointer-events:none}
+.abox{position:absolute;display:flex;flex-direction:column;gap:6px;min-width:0;padding:11px 13px;overflow:hidden;contain:strict;pointer-events:auto;cursor:pointer;border-radius:14px;border:.5px solid var(--hair);background:rgba(255,255,255,.055);transition:left .3s cubic-bezier(.32,.72,0,1),top .3s cubic-bezier(.32,.72,0,1),width .3s cubic-bezier(.32,.72,0,1),height .3s cubic-bezier(.32,.72,0,1),opacity .2s,background .15s}
+.abox:hover{background:rgba(255,255,255,.09)}.abox:active{background:rgba(255,255,255,.12)}
+.abox.asks{border:1px solid var(--c-ask);background:color-mix(in srgb,var(--c-ask) 9%,transparent)}
+.abox header{display:flex;align-items:center;gap:7px;flex:none;min-width:0}.abox header i.soft{margin-left:auto;font-style:normal;flex:none}
+.adots:empty{display:none}.adots{flex:none;display:flex}
+.atitle{min-width:0;padding:0;text-align:left;font-weight:650;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.asub{flex:none}.aask{flex:none;display:flex;flex-direction:column;gap:7px}.aask[hidden]{display:none}.aask p{margin:0;font-weight:600;color:var(--c-ask);font-size:12.5px}
+.aask pre{margin:0;max-height:112px;overflow:auto;padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.32);font:12px/1.45 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text;-webkit-user-select:text}
+.aask .row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.aask button{min-height:30px;padding:4px 14px}
+.amsg{flex:1;min-height:0;overflow:hidden;font-size:13px;line-height:1.5;color:color-mix(in srgb,var(--text) 86%,transparent);overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.asay{white-space:pre-wrap}.asay pre{margin:6px 0;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.28);overflow:hidden}.asay code{font-size:.93em}.amsg *{pointer-events:none;max-width:100%}.asay>:first-child{margin-top:0}.asay h1,.asay h2,.asay h3{font-size:1.05em;margin:8px 0 4px}.asay img{display:none}
+.ayou{margin:0 0 7px;color:var(--soft);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.ayou[hidden]{display:none}
+.abox[data-kind=gone]{opacity:0;pointer-events:none}
+.abox[data-kind=strip]{padding:8px 11px;gap:3px;border-radius:11px}.abox[data-kind=side]{padding:10px 11px}
+.abox:is([data-kind=strip],[data-kind=side]) .atitle{font-size:12.5px}.abox:is([data-kind=strip],[data-kind=side]) :is(.asub,.ayou,header i.soft){display:none}
+.abox:is([data-kind=strip],[data-kind=side]) .amsg{font-size:12px}.abox[data-kind=strip] .amsg{-webkit-mask-image:none}.abox[data-kind=strip] .asay{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.abox[data-kind=strip] .asay *{display:inline;padding:0;margin:0;background:none;white-space:nowrap}
+.abox[data-kind=side] .atitle{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.abox[data-kind=strip] .aask{flex-direction:row}.abox[data-kind=strip] .aask>:not(.row2){display:none}.abox[data-kind=strip].asks .amsg{display:none}
+.abox:is([data-kind=strip],[data-kind=side]) .aask .row2{gap:5px;flex-wrap:nowrap}.abox:is([data-kind=strip],[data-kind=side]) .aask button{min-height:24px;padding:2px 9px;font-size:11.5px;white-space:nowrap}
+#apprBoxes>.none{padding:80px 20px;text-align:center;color:var(--soft)}#apprBoxes>.none[hidden]{display:none}
+.appr.open .backb{display:grid;font-size:20px;line-height:1}
+.appr.open #terms{animation:fade .26s ease-out}
+.appr.open .chatpane{background:none}.appr.open .chatpane[hidden]{display:none}
+.appr.open .chead{margin:var(--mt) var(--mr) 0 var(--ml);border:.5px solid var(--hair);border-radius:14px 14px 0 0;background:var(--c-bg)}
+.appr.open .clog{margin:0 var(--mr) var(--mb) var(--ml);border:.5px solid var(--hair);border-top:0;border-radius:0 0 14px 14px;background:var(--c-bg)}
+.appr.open .hmenu{top:calc(var(--mt) + 44px);right:calc(var(--mr) + 8px)}
+.appr.open .cfoot{z-index:5}
+@media(prefers-reduced-motion:reduce){.abox{transition:none}.appr.open #terms{animation:none}}

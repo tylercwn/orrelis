@@ -148,6 +148,13 @@ def history(sid, limit=200):
     return json.loads(out.stdout or "{}")
 
 
+def tails(sids):
+    """The last words of several chats at once, for the boxes on the Approvals page."""
+    env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"))
+    out = subprocess.run([sys.executable, str(SCAN), "tails", "--sids", ",".join(sids)], capture_output=True, text=True, timeout=60, env=env)
+    return json.loads(out.stdout or "{}")
+
+
 def agents(sid, key, start):
     """What one helper agent did, or the members of a team ("wf_..."), read by scan.py."""
     env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"))
@@ -300,6 +307,9 @@ class Handler(BaseHTTPRequestHandler):
             if not sid:
                 return self.send(400, {"error": "sid"})
             return self.send(200, history(sid, min(int(params.get("limit", "200") or 200), 500)))
+        if path == "/api/tails":
+            sids = [s for s in params.get("sids", "").split(",") if re.fullmatch(r"[0-9a-fA-F][0-9a-fA-F-]{7,63}", s)][:40]
+            return self.send(200, {"tails": tails(sids)}) if sids else self.send(400, {"error": "sids"})
         if path == "/api/approvals":
             return self.send(200, {"list": waiting()})
         if path == "/api/stalled":

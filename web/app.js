@@ -22,7 +22,7 @@ const App = (() => {
   function askingList() { return [...tabs.values()].filter(t => t.kind === 'chat').flatMap(ChatView.waiting); }
 
   /* ----- tabs ----- */
-  function badge() { const n = tabs.size, b = $('[data-view=term]'); b.textContent = n ? `Chats ${n}` : 'Chats'; }
+  function badge() { const n = tabs.size, b = $('[data-view=term]'); b.textContent = n ? `Chats ${n}` : 'Chats'; const w = new Set(askingList().map(a => a.tab)).size; $('[data-view=appr]').textContent = w ? `Approvals ${w}` : 'Approvals'; }
   /* ----- the page after the last chat: search at the bottom, results above it, then your whole tree ----- */
   let finder = null;
   function findPane() {
@@ -59,6 +59,7 @@ const App = (() => {
     pane.classList.add(way); setTimeout(() => pane.classList.remove(way), 260);
   }
   $('#term').addEventListener('wheel', e => {
+    if (S.view !== 'term') return;
     clearTimeout(rest); rest = setTimeout(() => { pushed = 0; spent = false; }, 160); // the gesture ends when the fingers (and glide) stop
     if (e.ctrlKey || Math.abs(e.deltaX) < Math.abs(e.deltaY) * 1.5) return;
     if (sideways(e.target, e.deltaX)) { spent = true; return; } // a wide table or code block scrolls first
@@ -70,8 +71,10 @@ const App = (() => {
 
   /* the chat in front of you counts as read, here, in your other windows and on the phone */
   const looked = new Map();
+  let hold = false; /* opening a chat without leaving the tab you are on */
+  const fronted = () => S.view === 'term' || !!active && S.view === 'appr' && Approvals.tab() === active; /* the active chat can be seen */
   function look() {
-    const t = tabs.get(active); if (S.view !== 'term' || !t?.sid || !document.hasFocus()) return;
+    const t = tabs.get(active); if (!t?.sid || !document.hasFocus() || !fronted()) return;
     looked.set(t.sid, Date.now()); const c = chatFor(t.sid); if (c) c.new = 0;
     host({ op: 'seen', sid: t.sid });
   }
@@ -83,7 +86,7 @@ const App = (() => {
   const redraw = () => { if (['graph', 'tree', 'grid'].includes(S.view) && quiet()) render(); };
 
   let publishT = 0;
-  function marks() { look(); clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
+  function marks() { look(); clearTimeout(publishT); publishT = setTimeout(publishRemote, 80); badge(); drawNav(); saveSession(); if (typeof Approvals !== 'undefined' && !hold) Approvals.paint(); host({ op: 'pending', list: askingList(), history: store.get('approvals', []) }); }
   function draw() {
     if (!tabs.has(active)) active = null;
     const t = tabs.get(active), term = t?.kind === 'term';
@@ -95,10 +98,10 @@ const App = (() => {
     if (t) requestAnimationFrame(() => { if (S.view !== 'term' || !tabs.has(t.id)) return; if (term) t.fit.fit(); }); /* never grab the cursor: only opening or clicking a chat focuses its box */
   }
   const focusBox = t => { if (!t || t.kind !== 'chat' || t.mirror || t.box.readOnly || document.querySelector('dialog[open]')) return; t.box.focus(); };
-  function show(id) { look(); active = id; if (S.view === 'term') draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
+  function show(id) { look(); active = id; if (S.view === 'term' || hold) draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
   function tab(info, kind) {
     const id = 't' + (++made) + '-' + Date.now().toString(36);
-    if (S.view !== 'term') setView('term');
+    if (S.view !== 'term' && !hold) setView('term');
     const el = document.createElement('div'); $('#terms').classList.remove('none'); $('#terms').append(el);
     for (const x of tabs.values()) x.el.hidden = true;
     const t = { ...info, id, el, kind, done: false }; tabs.set(id, t); active = id;
@@ -186,7 +189,7 @@ const App = (() => {
         const c = ChatView.chipOf(t);
         chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
       }
-      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}) };
+      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: store.get('pinned', []).map(id => id.slice(1)) };
       const text = JSON.stringify(data);
       if (text === remoteSent) return;
       remoteSent = text;
@@ -444,9 +447,10 @@ const App = (() => {
     for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
     look();
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
-    const t = tabs.get(active); if (t?.kind === 'chat' && S.view === 'term') usage(t);
+    const t = tabs.get(active); if (t?.kind === 'chat' && fronted()) usage(t);
     if (added) rebuild(); else if (changed) sum(ROOT);
-    if (changed) { drawNav(); if (quiet()) { if (S.view !== 'cmds' && S.view !== 'term') render(); } }
+    if (changed) { drawNav(); if (quiet()) { if (!['cmds', 'term', 'appr'].includes(S.view)) render(); } }
+    Approvals.scanned(); Approvals.paint();
   }
 
   /* ----- clicks ----- */
@@ -462,6 +466,7 @@ const App = (() => {
     else if (d.tool === 'signin') Settings.open('setups', undefined, true);
     else if (d.tool === 'pinside') pinToggle('c' + t.sid);
     else if (d.tool === 'switch') swap(t);
+    else if (d.tool === 'back') Approvals.back();
     else if (d.tool === 'fork') fork(t);
     else if (d.tool === 'close') shut(t.id);
     else if (d.tool === 'colours') Settings.open('chat');
@@ -492,7 +497,7 @@ const App = (() => {
       const c = chatFor(x.sid); if (!c || c.x) continue;
       talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false, fork: x.fork, forkName: x.forkName });
     }
-    const back = s.view === 'term' ? (tabs.size ? 'term' : 'graph') : s.view || 'graph';
+    const back = s.view === 'term' ? (tabs.size ? 'term' : 'graph') : s.view === 'tree' ? 'appr' : s.view || 'graph';
     if (back === 'term') { const t = [...tabs.values()].find(x => x.sid === s.active) || [...tabs.values()].pop(); if (t) show(t.id); }
     else if (S.view !== back) setView(back);
   }
@@ -501,13 +506,13 @@ const App = (() => {
   return {
     ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
     /* files dropped or pasted: the Mac side sends where they are */
-    dropping(on) { $('#terms').classList.toggle('dropping', on && S.view === 'term'); },
-    attach(paths) { const t = tabs.get(active); if (S.view !== 'term' || t?.kind !== 'chat' || t.mirror) return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },
+    dropping(on) { $('#terms').classList.toggle('dropping', on && fronted()); },
+    attach(paths) { const t = tabs.get(active); if (!fronted() || t?.kind !== 'chat' || t.mirror) return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },
     pasteText(text) { if (document.activeElement?.matches('textarea,input')) document.execCommand('insertText', false, text); },
     renamed(sid, name) {
       const c = chatFor(sid); if (c) c.t = name;
       for (const t of tabs.values()) if (t.sid === sid && !t.fork) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
-      marks(); if (S.view !== 'term' && S.view !== 'cmds') render(); toast('Renamed, here and in Claude Code.');
+      marks(); if (!['cmds', 'term', 'appr'].includes(S.view)) render(); Approvals.paint(); toast('Renamed, here and in Claude Code.');
     },
     /* a chat that started while signed out picks the new sign-in up with its next message */
     signedIn() { for (const t of tabs.values()) if (t.kind === 'chat' && !t.busy && setupOf(t.profile)?.family === 'claude') halt(t); delete asked.claudeclaude; repaint(); },
@@ -518,10 +523,10 @@ const App = (() => {
       if (old) return old.kind === 'chat' ? old.mirror ? 'mirror' : 'ok' : 'terminal';
       if (!c) return 'closed';
       if (c.x) return 'moved';
-      const [was, screen] = [active, S.view];
-      open(c.id);
+      const was = active, focus = document.activeElement;
+      hold = true; try { open(c.id); } finally { hold = false; }
       if (tabs.has(was)) { active = was; draw(); }
-      if (screen !== 'term') setView(screen);
+      if (focus?.isConnected && focus !== document.body) focus.focus({ preventScroll: true });
       publishRemote();
       return find()?.mirror ? 'mirror' : 'ok';
     },
@@ -586,6 +591,14 @@ const App = (() => {
       submit(t, ChatView.withFiles(text, files), () => {}, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
       return true;
     },
+    /* for the Approvals tab: open a chat without leaving it, put one away, and list what is open */
+    openHere(chatId, tabId) {
+      const was = active; hold = true;
+      try { if (tabs.has(tabId)) show(tabId); else open(chatId); } finally { hold = false; }
+      const t = tabs.get(active), c = C[chatId]; return t?.kind === 'chat' && (t.id === tabId || t.sid === c?.sid && !t.fork) ? t.id : (active = was, null);
+    },
+    drop(id, back) { const t = tabs.get(id); if (!t) return; remove(t); if (tabs.has(back)) active = back; draw(); },
+    all: () => [...tabs.values()],
     side: openSide, forkFrom, peeked, active: () => active,
     asking: askingList,
     answer(id, request, v, from) {
@@ -637,7 +650,7 @@ const App = (() => {
       const t = tabs.get(id); if (!t) return;
       if (t.kind === 'term') { t.done = true; t.term.write(`\r\n\x1b[2m[This chat has closed${code ? `, code ${code}` : ''}]\x1b[0m\r\n`); }
       else { if (!t.proc) return; t.proc = false; t.asks.clear(); ChatView.busy(t, false); Agents.settled(t); if (code || why) ChatView.note(t, `Claude closed unexpectedly. ${why || ''} Your next message starts it again.`); }
-      if (S.view === 'term') marks(); else { badge(); drawNav(); }
+      if (fronted()) marks(); else { badge(); drawNav(); }
     },
     failed(id, message) {
       if (side?.id === id) { side.proc = false; ChatView.busy(side, false); ChatView.note(side, message); }
@@ -648,7 +661,7 @@ const App = (() => {
     logged(list) { if (kind !== 'app') return; rows = list; paint(); },
     listed(result) { if (kind !== 'chats') return; rows = result.rows; paint(result.total); },
     picked(folder) { pickedFolder(folder); },
-    closeActive() { if ($('#dlgSide').open) return $('#dlgSide').close(); if (S.view === 'term' && active) shut(active); },
+    closeActive() { if ($('#dlgSide').open) return $('#dlgSide').close(); if (Approvals.tab()) return Approvals.back(); if (S.view === 'term' && active) shut(active); },
     text(id = active) { const t = id === side?.id ? side : tabs.get(id); if (!t) return ''; if (t.kind !== 'term') return t.log.innerText; const b = t.term.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join('\n').trim(); },
     tabs: () => [...tabs.values()].map(({ id, kind, title, command, done, sid, busy, proc, saved }) => ({ id, kind, title, command, done, sid, busy, proc, saved })),
     look, working,

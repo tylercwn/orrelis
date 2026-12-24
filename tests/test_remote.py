@@ -43,6 +43,22 @@ class PhoneServer(unittest.TestCase):
         self.assertEqual(self.post("/api/upload?name=a.txt", b"x", "wrong")[0], 401)
         self.assertEqual(self.post("/api/stop", json.dumps({"sid": SID}), "wrong")[0], 401)
 
+    def test_last_words_need_the_token_and_real_ids(self):
+        """Odd ids never reach the reader, and at most 40 are asked for."""
+        if type(self) is not PhoneServer:
+            self.skipTest("the password has its own checks")
+        asked = []
+        real, remote.tails = remote.tails, lambda sids: asked.append(sids) or {}
+        try:
+            for query, token, code in [(SID, "wrong", 401), ("../../etc/passwd,--limit", "made-up", 400), ("", "made-up", 400),
+                                       (",".join([SID] * 60 + ["x;y"]), "made-up", 200)]:
+                link = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+                link.request("GET", "/api/tails?sids=" + query, headers={"X-CM": token})
+                self.assertEqual(link.getresponse().status, code)
+        finally:
+            remote.tails = real
+        self.assertEqual(asked, [[SID] * 40])
+
     def test_file_names_are_made_safe(self):
         for given, kept in {"../../etc/passwd": "passwd", "..": "File from phone", ".zshrc": "zshrc",
                             "a\\b\nc.png": "bc.png", "my photo.png": "my photo.png"}.items():

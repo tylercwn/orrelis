@@ -46,6 +46,25 @@
   .srow .meta { display:block; color:var(--soft); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .srow.ask { border-color:#4d3f86; }
 
+  /* the app's sections, each in its own box, above the list of chats */
+  #tabs { display:grid; gap:8px; padding:0 12px 14px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+  .tab { display:flex; align-items:center; gap:12px; width:100%; min-height:50px; padding:0 14px; text-align:left; font-weight:600; font-size:15.5px; border:1px solid var(--line); border-radius:14px; background:var(--card); }
+  .tab svg { flex:none; color:var(--soft); } .tab:active { background:#1e1e28; } .tab[aria-current=page] { border-color:var(--accent); background:#221f3a; } .tab[aria-current=page] svg { color:var(--accent); }
+  .tab .num { margin-left:auto; min-width:24px; padding:2px 8px; text-align:center; border-radius:999px; background:var(--warn); color:#231703; font-size:13px; font-weight:700; } .num[hidden] { display:none; }
+  @media (max-height:560px) { #drawer { overflow-y:auto; } #drawer .scroll { flex:none; overflow:visible; } #tabs { grid-template-columns:1fr 1fr; } }
+
+  /* Approvals: a large box for each chat */
+  .filters { display:flex; gap:8px; margin:0 -14px 10px; padding:0 14px; overflow-x:auto; scrollbar-width:none; } .filters::-webkit-scrollbar { display:none; }
+  .filters button, .filters select { flex:none; min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); font:600 14px -apple-system,system-ui,sans-serif; } .filters select { max-width:56vw; font-size:16px; font-weight:400; }
+  .filters button[aria-pressed=true] { border-color:var(--accent); background:#221f3a; } .filters b { color:var(--warn); }
+  #boxes { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px; }
+  .abox { display:flex; flex-direction:column; min-width:0; min-height:190px; margin:0; } .card.abox.ask { border-color:var(--warn); background:#1d1810; } .abox:active { border-color:#3b3a4a; }
+  .abox header { all:unset; display:flex; align-items:center; gap:8px; } .abox header button { flex:1; min-width:0; min-height:30px; padding:0; text-align:left; border:0; background:none; font-weight:650; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .abox time, .abox .meta { flex:none; color:var(--soft); font-size:12.5px; }
+  .abox .req:not(:empty) { margin:8px 0 4px; } .abox .req .soft { color:var(--warn); font-weight:600; } .abox .full { max-height:24vh; }
+  .abox .says { flex:1; margin-top:8px; padding-bottom:30px; max-height:190px; overflow:hidden; font-size:14.5px; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent); mask-image:linear-gradient(#000 calc(100% - 36px),transparent); } .abox .says i { display:block; margin-bottom:6px; color:var(--soft); font-style:normal; } .abox .says code { font:13px "SF Mono",Menlo,monospace; }
+  #apprFoot { position:fixed; left:0; right:0; bottom:0; z-index:4; padding:8px 12px calc(10px + env(safe-area-inset-bottom)); background:rgba(11,11,17,.95); backdrop-filter:blur(12px); border-top:1px solid var(--line); } #apprFoot[hidden] { display:none; }
+  #backBtn { padding:0 14px 0 10px; } .tbtn[hidden] { display:none; }
+
   main { padding:14px 14px calc(var(--comp) + 24px); }
   h2 { font-size:12px; color:var(--soft); font-weight:600; margin:22px 4px 10px; letter-spacing:.2px; }
   h2:first-child { margin-top:6px; }
@@ -153,16 +172,22 @@
   <button class="brand" id="brand" aria-label="Home"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg><i id="alert" hidden></i></span><h1 id="headName">Orrelis</h1></button>
   <span class="dot" id="live" title="Connected to your Mac"></span>
   <span class="grow"></span>
+  <button class="tbtn" id="backBtn" hidden>‹ Approvals</button>
   <button class="tbtn" id="newBtn">New chat</button>
 </header>
 
 <div id="scrim"></div>
 <aside id="drawer" aria-label="Chats" aria-hidden="true">
-  <div class="dhead"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg></span><b>Chats</b></div>
+  <div class="dhead"><span class="logo"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><g fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"><path d="M15 25V6M15 16.500C14 12 9 13.5 7.5 9.500M15 16.500C16 12 21 13.5 22.5 9.5"/></g><g fill="#fff" stroke-width="2"><g stroke="#c4a7ff"><circle cx="15" cy="6" r="2.2"/></g><g stroke="#5b9bff"><circle cx="7" cy="9" r="1.7"/><circle cx="23" cy="9" r="1.7"/></g><g stroke="#a78bfa"><circle cx="15" cy="16.5" r="1.1"/><circle cx="15" cy="24" r="1.5"/></g></g></svg></span><b>Orrelis</b></div>
+  <nav id="tabs" aria-label="Sections">
+    <button class="tab" data-go="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
+    <button class="tab" data-go="appr"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 12.300l2.500 2.500 4.700-5.300"/></svg>Approvals<span class="num" id="apprNum" hidden></span></button>
+    <button class="tab" data-go="new"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+    <button class="tab" data-go="record"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.010M4 12h.010M4 18h.010"/></svg>Approval record</button>
+  </nav>
   <div class="tools"><input id="find" type="search" placeholder="Search chats" aria-label="Search chats"></div>
-  <div style="padding:0 12px"><button class="srow on" id="homeRow"><b>Home</b></button></div>
   <div class="scroll" id="dlist"></div>
-  <div style="padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px"><button class="srow" id="recordRow" style="margin:0">Approval record</button><button class="srow" id="lockRow" style="margin:0" hidden>Lock now</button></div>
+  <div style="padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px"><button class="srow" id="lockRow" style="margin:0" hidden>Lock now</button></div>
 </aside>
 
 <main id="main"><p class="empty">Loading…</p></main>
@@ -183,6 +208,8 @@
   <div class="reply"><button id="plusBtn" aria-label="Add photos or files">+</button><input type="file" id="pickFiles" multiple hidden><textarea id="sayBox" placeholder="Message Claude" rows="1" aria-label="Message"></textarea><button id="stopBtn" hidden>Stop</button><button id="sayBtn">Send</button></div>
 </footer>
 
+<div id="apprFoot" hidden><div class="reply"><textarea id="apprBox" rows="1" placeholder="Type here, then tap a chat" aria-label="Message for the chat you tap next"></textarea></div></div>
+
 <div id="scrim2"></div>
 <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
   <div class="grab"></div>
@@ -199,7 +226,7 @@
 <script>
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {}, dots: {} };
+const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {}, dots: {}, pinned: [] };
 let data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
 let view = { name: 'home' }, pollT = null, msgT = null, lastMsgs = '', toastT = null, sheetKind = '';
 
@@ -211,7 +238,7 @@ for (const type of ['pointerdown', 'keydown', 'input', 'touchmove', 'wheel']) ad
 const pass = () => { const h = key ? { 'X-Session': key } : {}; if (used) h['X-Used'] = '1'; used = false; return h; };
 function lock(say = 'Enter your Work password.') {
   if (shut) return; shut = true; key = ''; keep.set('');
-  sheet(false); drawer(false); main.innerHTML = ''; $('#askBox').innerHTML = ''; askKey = ''; $('#dlist').innerHTML = ''; $('#headName').textContent = 'Work';
+  sheet(false); drawer(false); main.innerHTML = ''; $('#askBox').innerHTML = ''; askKey = ''; $('#dlist').innerHTML = ''; said = {}; order = []; $('#apprBox').value = ''; $('#headName').textContent = 'Work';
   data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
   $('#lockSay').textContent = say; $('#lock').hidden = false; $('#lockBox').value = ''; $('#lockBox').focus();
 }
@@ -223,7 +250,7 @@ async function unlock(e) {
   if (!r.key) { $('#lockSay').textContent = r.error === 'wrong' ? (r.left ? `That is not right. ${r.left} ${r.left === 1 ? 'try' : 'tries'} left.` : 'Locked for 15 minutes.') : r.error === 'wait' ? `Too many wrong tries. Try again in ${r.minutes} min.` : r.error === 'none' ? 'Set a Work password on your Mac first.' : 'No connection to your Mac.'; $('#lockBox').focus(); return; }
   key = r.key; keep.set(key); shut = false; used = true; usedAt = Date.now(); $('#lock').hidden = true; $('#lockRow').hidden = false; $('#lockBox').blur();
   const back = view, draft = $('#sayBox').value; await refresh();
-  if (back.name === 'chat') { await openChat(back.sid); $('#sayBox').value = draft; paintSend(); } else home();
+  if (back.name === 'chat') { await openChat(back.sid, back.from); $('#sayBox').value = draft; paintSend(); } else if (back.name === 'appr') approvals(); else home();
 }
 
 async function api(path, body) {
@@ -255,6 +282,7 @@ function drawer(on) {
   if (on) paintDrawer();
 }
 function paintDrawer() {
+  const here = view.name === 'chat' ? view.from : view.name; for (const t of document.querySelectorAll('.tab')) if (t.dataset.go === here) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   const q = $('#find').value.trim().toLowerCase();
   const asks = data.approvals.map(a => `<button class="srow ask" data-jump="home"><span class="grow"><b>${esc(a.title || 'A chat')}</b><span class="meta">Needs you: ${esc(a.text || '')}</span></span></button>`).join('');
   const groups = data.projects.map(p => {
@@ -263,20 +291,21 @@ function paintDrawer() {
   }).join('');
   $('#dlist').innerHTML = (asks && !q ? '<h2>Needs you</h2>' + asks : '') + (groups || '<p class="empty">No chats found.</p>');
 }
-function badge() { $('#alert').hidden = !(data.approvals.length || data.stalled.length); }
+function badge() { const n = new Set(data.approvals.map(a => a.sid || a.tab)).size; $('#apprNum').textContent = n; $('#apprNum').hidden = !n; $('#alert').hidden = !(data.approvals.length || data.stalled.length); }
 
 /* ---------- loading ---------- */
 async function refresh() {
   try {
     const [chats, approvals, stalled, setups, state] = await Promise.all([api('/api/chats'), api('/api/approvals'), api('/api/stalled'), api('/api/setups'), api('/api/state').catch(() => ({}))]);
     data = { projects: chats.projects || [], approvals: approvals.list || [], stalled: stalled.list || [], setups: setups.setups || [],
-      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {}, dots: state.dots || {} } };
+      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {}, dots: state.dots || {}, pinned: state.pinned || [] } };
     for (const k of ['new', 'work', 'chrome', 'play', 'arun', 'adone', 'afail', 'astop']) { const v = data.state.dots[k]; if (/^#[0-9a-f]{6}$/i.test(v)) document.documentElement.style.setProperty('--d-' + k, v); else document.documentElement.style.removeProperty('--d-' + k); } /* the colours you chose on the Mac */
     $('#live').classList.remove('off');
   } catch (e) { $('#live').classList.add('off'); return; }
   badge();
   if ($('#drawer').classList.contains('on')) paintDrawer();
   if (view.name === 'home') paintHome();
+  if (view.name === 'appr') paintBoxes();
   if (view.name === 'chat') paintComposer();
 }
 /* all of what Claude wants to do, before the buttons. Too long to show in full: it can only be denied here */
@@ -299,14 +328,82 @@ function paintHome() {
   if (view.painted !== html) { main.innerHTML = html; view.painted = html; } /* unchanged: a long request stays where you scrolled it */
 }
 function home() {
-  clearInterval(msgT); view = { name: 'home' }; lastMsgs = '';
+  clearInterval(msgT); view = { name: 'home' }; lastMsgs = ''; topbar();
   $('#composer').hidden = true; sheet(false); drawer(false); $('#headName').textContent = 'Orrelis';
   paintHome(); scrollTo(0, 0); refresh();
 }
 
+/* ---------- approvals: your latest chats as large boxes ---------- */
+const FILTERS = [['recent', 'Recent', 'No chats yet.'], ['needs', 'Needs you', 'Nothing needs you right now.'], ['new', 'New', 'No new messages.'], ['busy', 'Working', 'Claude is not working in any chat.'], ['open', 'Open', 'No chats are open on your Mac.'], ['pinned', 'Pinned', 'No pinned chats. Pin them on your Mac.']];
+let show = { by: 'recent', project: '' }, order = [], said = {}, apprAt = 0, reading = false;
+try { show = { ...show, ...JSON.parse(localStorage.getItem('show') || '{}') }; } catch (e) { /* starts on Recent */ }
+if (!FILTERS.some(f => f[0] === show.by)) show.by = 'recent';
+/* the header, for the page you are on */
+function topbar() { const from = view.name === 'chat' && view.from === 'appr'; $('#backBtn').hidden = !from; $('#newBtn').hidden = from; $('#apprFoot').hidden = view.name !== 'appr'; }
+function boxes() {
+  const known = data.projects.flatMap(p => p.chats.map(c => ({ sid: c.sid, c, t: c.t, p: p.p, d: c.d })));
+  for (const a of data.approvals) if (a.sid && !known.some(i => i.sid === a.sid)) known.push({ sid: a.sid, c: { sid: a.sid }, t: a.title || 'New chat', p: '', d: 0 }); /* so new that it is not in the list yet */
+  for (const i of known) { i.asks = data.approvals.filter(a => a.sid === i.sid); i.busy = chatInfo(i.sid) ? chatInfo(i.sid).working : i.c.live === 'busy'; }
+  return known.sort((a, b) => a.d - b.d);
+}
+const fits = { recent: () => true, needs: i => i.asks.length || !i.busy && (i.c.live === 'waiting' || i.d < 30 && ['approval', 'question'].includes(i.c.end)), new: i => i.c.new, busy: i => i.busy, open: i => chatInfo(i.sid), pinned: i => data.state.pinned.includes(i.sid) };
+/* boxes keep their places while you look, so a tap cannot land on the wrong chat; opening the page or choosing a filter sorts them again */
+function choose(all, again) {
+  const inside = all.filter(i => !show.project || i.p === show.project); let want = inside.filter(fits[show.by]).slice(0, show.by === 'recent' ? 10 : 30);
+  if (show.by === 'recent') { const missed = inside.filter(i => i.asks.length && !want.includes(i)); want = [...want.slice(0, Math.max(0, 10 - missed.length)), ...missed]; } /* an approval is never left out */
+  if (again) return want;
+  const kept = order.map(o => all.find(i => i.sid === o.sid)).filter(Boolean);
+  return [...kept, ...want.filter(i => !kept.includes(i) && (i.asks.length || show.by !== 'recent' || kept.length < 10))];
+}
+const put = (el, html) => { if (el.was === html) return false; el.was = html; el.innerHTML = html; return true; };
+function paintBoxes(again) {
+  if (shut || view.name !== 'appr') return;
+  if (!$('#boxes')) main.innerHTML = '<div class="filters" id="filters"></div><div id="boxes"></div><p class="empty" id="none"></p>';
+  const all = boxes(), waiting = all.filter(i => i.asks.length).length, list = $('#boxes'), names = data.projects.map(p => p.p).sort((a, b) => a.localeCompare(b));
+  if (show.project && names.length && !names.includes(show.project)) show.project = '';
+  order = choose(all, again);
+  if (document.activeElement?.id !== 'pickProject') { const at = $('#filters').scrollLeft; if (put($('#filters'), FILTERS.map(([k, name]) => `<button data-by="${k}" aria-pressed="${show.by === k}">${name}${k === 'needs' && waiting ? ` <b>${waiting}</b>` : ''}</button>`).join('') + `<select id="pickProject" aria-label="Project"><option value="">All projects</option>${names.map(n => `<option ${n === show.project ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)) $('#filters').scrollLeft = at; }
+  const old = new Map([...list.children].map(el => [el.dataset.sid, el]));
+  order.forEach((i, n) => {
+    let el = old.get(i.sid); old.delete(i.sid);
+    if (!el) { el = document.createElement('article'); el.className = 'card abox'; el.dataset.sid = i.sid; el.innerHTML = '<header></header><div class="meta"></div><div class="req"></div><div class="says"></div>'; }
+    if (list.children[n] !== el) list.insertBefore(el, list.children[n] || null);
+    const [head, sub, req, says] = el.children, a = i.asks[0], w = said[i.sid], tag = i.busy ? 'Working…' : i.c.x ? 'folder moved or deleted' : chatInfo(i.sid) ? 'open on your Mac' : '';
+    put(head, `${dots(i.c)}<button>${esc(i.t)}</button><time>${esc(i.c.t ? when(i.d) : 'new')}</time>`);
+    put(sub, esc([i.p, tag].filter(Boolean).join(', ')));
+    el.classList.toggle('ask', !!a); el.dataset.tab = a?.tab || ''; el.dataset.req = a?.request || '';
+    /* a request that has only just appeared cannot be answered by a tap meant for the one before it */
+    if (put(req, a ? request(a) + (i.asks.length > 1 ? `<div class="note">1 of ${i.asks.length} waiting</div>` : '') : '') && a && req.id !== a.request) { const b = [...req.querySelectorAll('[data-answer]')]; b.forEach(x => { x.disabled = true; }); setTimeout(() => b.forEach(x => { x.disabled = false; }), 450); }
+    req.id = a?.request || '';
+    put(says, !w ? (i.c.t ? '<i>Loading…</i>' : '') : !w.text ? '<i>No messages to show.</i>' : (w.by === 'claude' && w.you ? `<i><b>You</b> ${esc(w.you)}</i>` : '') + (w.by === 'you' ? `<b class="soft">You</b> ${esc(w.text)}` : rich(w.text)));
+  });
+  for (const el of old.values()) el.remove();
+  $('#none').textContent = order.length ? '' : FILTERS.find(f => f[0] === show.by)[2] + (show.project ? ` (${show.project})` : '');
+  readBoxes();
+}
+/* the last words are only fetched for chats that have changed */
+async function readBoxes() {
+  const need = order.filter(i => i.c.t && said[i.sid]?.n !== i.c.n).slice(0, 40); if (reading || !need.length) return;
+  reading = true;
+  try { const { tails } = await api('/api/tails?sids=' + need.map(i => encodeURIComponent(i.sid)).join(',')); for (const i of need) said[i.sid] = { ...(tails[i.sid] || {}), n: i.c.n }; }
+  catch (e) { return; } finally { reading = false; }
+  paintBoxes();
+}
+function approvals(kept) {
+  clearInterval(msgT); view = { name: 'appr' }; lastMsgs = ''; topbar(); main.innerHTML = '';
+  $('#composer').hidden = true; sheet(false); drawer(false); $('#headName').textContent = 'Approvals';
+  paintBoxes(!kept); scrollTo(0, kept ? apprAt : 0); refresh();
+}
+/* what you typed at the bottom goes along to the chat you tap */
+async function openBox(sid) {
+  const text = $('#apprBox').value.trim(); apprAt = scrollY; $('#apprBox').value = ''; $('#apprBox').style.height = 'auto';
+  const opening = openChat(sid, 'appr'); if (text) { $('#sayBox').value = text; $('#sayBox').dispatchEvent(new Event('input')); $('#sayBox').focus(); }
+  await opening;
+}
+
 /* ---------- a chat ---------- */
-async function openChat(sid) {
-  drawer(false); view = { name: 'chat', sid, stamp: 0 }; lastMsgs = ''; askKey = ''; $('#agents').innerHTML = ''; $('#hint').textContent = ''; tray = []; paintTray();
+async function openChat(sid, from = '') {
+  drawer(false); view = { name: 'chat', sid, stamp: 0, from }; topbar(); lastMsgs = ''; askKey = ''; $('#agents').innerHTML = ''; $('#hint').textContent = ''; tray = []; paintTray();
   $('#composer').hidden = false; $('#sayBox').value = ''; slash();
   const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {}; t.new = 0;
   $('#headName').textContent = t.t || 'Chat';
@@ -573,7 +670,7 @@ async function send() {
   if (view === here) { paintTail(); paintComposer(); follow(); }
 }
 async function compose() {
-  drawer(false); clearInterval(msgT); view = { name: 'new' };
+  drawer(false); clearInterval(msgT); view = { name: 'new' }; topbar();
   $('#composer').hidden = true; sheet(false); $('#headName').textContent = 'New chat';
   const folders = [...new Set(data.projects.flatMap(p => p.chats.map(c => c.cwd)))].filter(Boolean).sort();
   const setups = data.setups.length ? data.setups : data.state.setups;
@@ -595,7 +692,11 @@ async function startNew() {
 /* ---------- events ---------- */
 $('#menuBtn').addEventListener('click', () => drawer(!$('#drawer').classList.contains('on')));
 $('#brand').addEventListener('click', home);
-$('#homeRow').addEventListener('click', home);
+$('#tabs').addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) ({ home, appr: () => approvals(), new: compose, record: openRecord })[t.dataset.go](); });
+$('#backBtn').addEventListener('click', () => approvals(true));
+main.addEventListener('change', e => { if (e.target.id !== 'pickProject') return; show.project = e.target.value; e.target.blur(); filter(); });
+function filter() { try { localStorage.setItem('show', JSON.stringify(show)); } catch (e) { /* kept until the page closes */ } paintBoxes(true); scrollTo(0, 0); }
+$('#apprBox').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
 $('#scrim').addEventListener('click', () => drawer(false));
 $('#scrim2').addEventListener('click', () => sheet(false));
 addEventListener('keydown', e => { if (e.key === 'Escape') { drawer(false); sheet(false); } });
@@ -620,7 +721,7 @@ $('#sheetBody').addEventListener('click', e => { const o = e.target.closest('[da
 async function answerCard(e) {
   const answer = e.target.closest('[data-answer]');
   if (answer) {
-    const card = answer.closest('.card'); view.painted = ''; card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = true; });
+    const card = answer.closest('.card'), req = card.querySelector('.req'); view.painted = ''; if (req) req.was = ''; card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = true; });
     await api('/api/answer', { tab: card.dataset.tab, request: card.dataset.req, v: answer.dataset.answer });
     card.querySelector('.soft').textContent = answer.dataset.answer === 'allow' ? 'Allowed.' : 'Denied.';
     setTimeout(refresh, 1500);
@@ -630,7 +731,9 @@ async function answerCard(e) {
 $('#askBox').addEventListener('click', answerCard);
 main.addEventListener('click', async e => {
   if (await answerCard(e)) return;
-  const row = e.target.closest('[data-sid]'); if (row) return openChat(row.dataset.sid);
+  const by = e.target.closest('[data-by]'); if (by) { show.by = by.dataset.by; return filter(); }
+  if (view.name === 'appr' && e.target.closest('.full,.req .row')) return; /* reading the command, or just missing a button */
+  const row = e.target.closest('[data-sid]'); if (row) return view.name === 'appr' ? openBox(row.dataset.sid) : openChat(row.dataset.sid);
   if (e.target.id === 'go') startNew();
 });
 $('#sayBtn').addEventListener('click', send);
@@ -638,15 +741,14 @@ $('#stopBtn').addEventListener('click', stop);
 $('#slash').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) pick('command', b.dataset.cmd); });
 $('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
 $('#sayBox').addEventListener('input', e => { slash(); paintSend(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
-new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').hidden ? 0 : $('#composer').offsetHeight) + 'px')).observe($('#composer'));
+const comp = new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').offsetHeight || $('#apprFoot').offsetHeight) + 'px')); comp.observe($('#composer')); comp.observe($('#apprFoot'));
 const sizes = new ResizeObserver(toEnd); sizes.observe(main); sizes.observe($('#composer')); addEventListener('resize', toEnd); /* approvals, agents and the keyboard take room too */
 main.addEventListener('click', e => { const s = e.target.closest('summary'); if (s && !s.parentElement.open) stuck = false; }, true); /* opening a step to read it */
 addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || shut) return; if (key && Date.now() - usedAt > IDLE) lock(); else refresh(); });
 $('#lockForm').addEventListener('submit', unlock);
 $('#lockRow').addEventListener('click', async () => { await api('/api/lock', {}).catch(() => {}); lock(); });
-$('#recordRow').addEventListener('click', openRecord);
 $('#lockRow').hidden = !key;
-setInterval(() => { if (document.visibilityState === 'visible' && view.name === 'home') refresh(); }, 5000);
+setInterval(() => { if (document.visibilityState === 'visible' && ['home', 'appr'].includes(view.name)) refresh(); }, 5000);
 refresh().then(() => { if (view.name === 'home') paintHome(); }).catch(() => {});
 </script>
 </body>
