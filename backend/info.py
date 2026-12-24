@@ -10,6 +10,7 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -63,7 +64,9 @@ def setups():
                       "models": {slot: str(p.get(field) or "") for slot, field in SLOTS}})
     providers = [{"name": str(p.get("name") or ""), "host": urlparse(str(p.get("api_base_url") or "")).hostname or "",
                   "models": [m for m in p.get("models") or [] if isinstance(m, str)]} for p in data.get("Providers") or []]
-    return {"setups": found, "providers": providers}
+    path = os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
+    commands = [{"name": "fcc-claude", "label": "Free Claude Code"}] if shutil.which("fcc-claude", path=path) else []
+    return {"setups": found, "providers": providers, "commands": commands}
 
 
 def plain(model):

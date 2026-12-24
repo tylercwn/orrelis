@@ -304,7 +304,7 @@ const App = (() => {
     if (!trusted && !ALL.some(c => c.f === folder)) return ask('Do you trust this folder?', `Claude has not been used in ${folder} from here before. It may run settings and scripts found inside it.`, [['I trust it', () => newChat(request, true)]]);
     const sid = uuid();
     if (where === 'iterm') return host({ op: 'iterm', new: sid, folder, profile, mode: mode || startMode(profile), name, title: name || 'New chat' });
-    talk({ fresh: true, title: name || 'New chat', name, sid, cwd: folder, folder, profile, mode, draft, only: storeOf(setupOf(profile)) });
+    return talk({ fresh: true, title: name || 'New chat', name, sid, cwd: folder, folder, profile, mode, draft, only: storeOf(setupOf(profile)) });
   }
   const helper = () => newChat({ folder: '~', profile: chosen(''), mode: 'manual', name: 'Add a model provider', where: 'app', draft: HELPER });
 
@@ -537,6 +537,9 @@ const App = (() => {
       if (!t.proc && !t.sure && chatFor(t.sid)?.live && !ran.has(t.sid)) return { code: 'elsewhere' };
       return { code: 'ok', folder: t.cwd };
     },
+    /* nothing running, waiting or half open: safe to restart for an update */
+    resting: () => !askingList().length && !document.querySelector('dialog[open]') && ![...tabs.values()].some(t => t.busy || t.kind !== 'chat' && !t.done || t.kind === 'chat' && Agents.summary(t).some(a => a.state === 'running')),
+    restart() { [...tabs.values()].some(t => t.busy) ? ask('Claude is still working', 'Restarting stops it. Your chats are kept.', [['Restart anyway', () => host({ op: 'relaunch' })]]) : host({ op: 'relaunch' }); },
     newVersion() { ask('A new version of Orrelis is installed', 'It starts working when Orrelis reopens. Your chats are kept, but anything Claude is doing right now stops.', [['Reopen now', () => host({ op: 'relaunch' })]]); },
     remoteSayBySid(sid, text, files = []) {
       const { code } = this.remoteReady(sid, text); if (code !== 'ok') return code;
@@ -575,11 +578,12 @@ const App = (() => {
       publishRemote();
       return 'ok';
     },
-    remoteNew(folder, profile, text) {
-      if (!ALL.some(c => c.cwd === folder)) return false;
-      const id = newChat({ folder, profile: profile || chosen(folder), mode: 'auto', where: 'app' });
+    remoteKnows: folder => ALL.some(c => c.cwd === folder),
+    remoteNew(folder, profile, text, files = []) {
+      const known = ALL.find(c => c.cwd === folder); if (!known) return false;
+      const id = newChat({ folder: known.f, profile: profile || chosen(P[known.pid].name), mode: 'auto', where: 'app' }, true);
       const t = tabs.get(id); if (!t) return false;
-      submit(t, text, () => {});
+      submit(t, ChatView.withFiles(text, files), () => {}, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
       return true;
     },
     side: openSide, forkFrom, peeked, active: () => active,

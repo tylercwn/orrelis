@@ -2,11 +2,33 @@
 
 <h1 align="center">Orrelis</h1>
 
-<p align="center">Every Claude Code chat on your Mac, in one window.</p>
+<p align="center"><b>Every Claude Code chat on your Mac, on any model, in one window.</b></p>
 
-Orrelis is a native macOS app for people who run lots of [Claude Code](https://docs.claude.com/en/docs/claude-code) chats across lots of folders. It finds every chat you have ever had, lays them out as a map, a tree or a grid, and lets you reopen, continue and approve them without hunting through terminal windows.
+Orrelis is a native macOS app for running [Claude Code](https://docs.claude.com/en/docs/claude-code) with more than one model provider. It finds the chats in all your folders and lets you choose what each one runs on: your Claude plan, a ChatGPT subscription, Gemini, OpenRouter, a model on your own Mac, or anything else you have set up. You can change your mind halfway through a chat and carry on.
 
-It runs entirely on your Mac. It reads the chat files Claude Code already keeps and starts Claude Code for you; there is no cloud service and no account.
+It runs on your Mac, reads the chat files Claude Code already keeps, and has no cloud service or account of its own.
+
+## Providers
+
+A **setup** is one way of starting Claude Code. Your Claude plan is there from the start; the others come from tools you install and sign in to yourself. Each chat has a list of your setups at the top, with the model, effort and permissions beside it.
+
+| To use | You need |
+| --- | --- |
+| Your Claude plan (Pro, Max, Team) | Claude Code, signed in |
+| A ChatGPT subscription | [Claude Code Router](https://github.com/musistudio/claude-code-router) (CCR), which can import a Codex login, or [Free Claude Code](https://github.com/Alishahryar1/free-claude-code) (FCC) |
+| Gemini | CCR or FCC, with a Gemini API key |
+| OpenRouter, DeepSeek | CCR or FCC, with that provider's key |
+| Kimi, Mistral, Z.AI, SiliconFlow and other compatible services | CCR |
+| NVIDIA NIM, or local models in Ollama and LM Studio | FCC |
+| Something else | Any one-word command that starts Claude Code and passes its options on |
+
+- **CCR** setups for Claude Code appear in Orrelis by themselves once they are switched on in the router.
+- **FCC** is offered under **Settings > Setups > Add setup** when it is installed. Its server has to be running.
+- **A provider you don't have yet:** the same window can open a chat that walks you through adding one to CCR.
+- **Set a usual setup** for everything, or a different one for each project.
+- **See what it costs:** plan limits for Claude, and spending and per-model prices for router setups.
+
+Every chat is still a Claude Code chat, whichever model answers. Orrelis does not show conversations from the ChatGPT or Gemini apps. It uses one Claude login at a time, and each provider's own terms apply.
 
 > Orrelis is an independent community project. It is not made by, affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
 
@@ -16,9 +38,9 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 - **Three views:** a graph of your folders with chats stacked above them, a keyboard-friendly tree, and a grid desktop you arrange yourself.
 - **Chats inside the app:** a proper chat screen with streamed replies, tool calls, file edits shown as diffs, and approval buttons. Or switch to Claude Code's own terminal screen, or open the chat in iTerm.
 - **Approvals without the hunt:** anything waiting for you shows in the sidebar; press Enter to approve the request in the chat you are in. A denied request keeps "Try again" and "Run it here".
-- **Model setups:** use your Claude plan, or any setup from [Claude Code Router](https://github.com/musistudio/claude-code-router), with model, effort and permission mode per chat. Prices come from OpenRouter's public list.
 - **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
 - **Photos and files:** drag them into a chat or paste them. They stay where they are on your Mac and show up in the conversation. A pasted screenshot has no file of its own, so it is kept in the app's `Pasted pictures` folder. If the model you picked can't see pictures, the app says so before you send and suggests ones in the same setup that can.
+- **Steps stay out of the way:** commands and file edits fold into one line, so you read what Claude says. Open the line to see them all.
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat.
 - **Pin, rename and fork** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
@@ -33,14 +55,22 @@ It runs entirely on your Mac. It reads the chat files Claude Code already keeps 
 - macOS 13 or later on Apple silicon
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) installed and signed in
 - Xcode or its Command Line Tools (`xcode-select --install`): Orrelis reads your chats with the Python that comes with them
-- Optional: Claude Code Router, iTerm2, Tailscale
+- Optional: Claude Code Router, Free Claude Code, iTerm2, Tailscale
 
 ## Download
 
-1. Get `Orrelis-1.0.zip` from the [latest release](https://github.com/tylercwn/orrelis/releases/latest) and open it.
+1. Get the `Orrelis` zip from the [latest release](https://github.com/tylercwn/orrelis/releases/latest) and open it.
 2. Drag **Orrelis** into Applications and open it.
 3. macOS will stop it, because the app is not notarised by Apple. Choose **Done**, not Move to Bin.
 4. Open **System Settings > Privacy & Security**, scroll down to the line about Orrelis and choose **Open Anyway**. This is needed once.
+
+### Updates
+
+Once a night Orrelis asks GitHub whether there is a newer version. It only accepts one that carries this project's own signature. It then restarts itself if it is night, you are away from the Mac and nothing is running; otherwise the new version starts the next time you open the app. **Settings > Updates** has a button to check now and a switch to turn this off. Version 1.0 cannot do this, so update from it by hand.
+
+- If the Mac is asleep or Orrelis is closed at night, it checks a few minutes after the app is next running.
+- The version you had is kept in `updates/previous-version` in the settings folder.
+- After an update macOS may ask again whether Orrelis may use your folders, because the app is not signed with an Apple developer account.
 
 If you would rather not trust a download, build it yourself:
 
@@ -62,6 +92,7 @@ Orrelis sends your chats nowhere of its own. Orrelis reads Claude Code's files a
 | Address | Why | How often |
 | --- | --- | --- |
 | `openrouter.ai/api/v1/models` | OpenRouter's public price list | once a day |
+| `api.github.com` and `github.com` | whether there is a newer version, and its download | once a night, unless you switch it off |
 | `captive.apple.com` | whether you are online | every 10 seconds while the window is visible |
 | `speed.cloudflare.com` | the speed shown in the sidebar (up to 4 MB, less on a hotspot) | every 5 minutes while the window is visible |
 | your Home Assistant | approvals sent to your phone, and your answers | only if you set it up (below) |
@@ -111,7 +142,7 @@ Open Orrelis once, then:
 The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
 
 - Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
-- What the phone can do: tap the **menu button** for every chat, searchable, and the **Orrelis logo** to go home. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. Starting a new chat is limited to folders you already use.
+- What the phone can do: tap the **menu button** for every chat, searchable, and the **Orrelis logo** to go home. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. A new chat, with photos and files if you like, can only start in a folder you already use.
 - Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
 - While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. The reply appears as it is written.
 - **+** adds photos and files (up to 10, 50 MB each). They are moved into that chat's folder on the Mac and never replace a file: a second `notes.txt` becomes `notes 2.txt`.
@@ -152,7 +183,7 @@ While a chat is waiting for you, Orrelis writes `approvals.json` to its settings
 - `Sources/`: the Mac app in Swift (window, terminals, iTerm, saved files). No dependencies.
 - `web/`: the interface, plain HTML, CSS and JavaScript in a WebView that cannot reach the internet. Includes [xterm.js](https://xtermjs.org) (MIT, see `web/vendor/LICENSE-xterm.txt`).
 - `backend/`: Python scripts that read chats and usage, using only the standard library.
-- `tools/icon.swift`: draws the icon.
+- `tools/`: `icon.swift` draws the icon; `release.sh` builds, signs and publishes a version. A fork needs its own key (`swift tools/sign.swift key`) and address in `Sources/updates.swift`.
 
 Checks: `python3 tests/test_scan.py`, `python3 tests/test_info.py` and `python3 tests/test_remote.py`.
 

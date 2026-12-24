@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Builds "Orrelis.app". Usage: ./build.sh [output folder] [extra swiftc flags, e.g. -D SELFTEST]
 set -e
+version=1.1
 cd "${0:A:h}"
 out="${1:-$PWD/dist}"; shift 2>/dev/null || true
 app="$out/Orrelis.app"
@@ -16,7 +17,7 @@ cp remote/{remote.py,link.py,lock.py,index.html} backend/scan.py "$app/Contents/
 swift tools/icon.swift "$work/icon.iconset"
 iconutil -c icns -o "$app/Contents/Resources/icon.icns" "$work/icon.iconset"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -25,8 +26,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Orrelis</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/><key>NSAllowsLocalNetworking</key><true/></dict>

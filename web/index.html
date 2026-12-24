@@ -246,7 +246,8 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .msg.shellcmd{color:var(--c-cmd);border-left:3px solid var(--c-cmd);background:rgba(255,255,255,.04);border-radius:0 9px 9px 0;padding:7px 12px}
 .msg.act{color:var(--c-act);border-left:3px solid var(--c-act);padding:3px 12px}
 .msg.step{margin-bottom:5px;padding-top:3px;padding-bottom:3px}.msg.step[open]{padding-bottom:8px}.msg.step+.msg:not(.step){margin-top:12px}
-.step>summary{cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.step[open]>summary{margin-bottom:4px}.step.bad>summary::before{content:'Did not work: ';color:#ff7a8c}
+.msg.steps{color:var(--c-act);border-left:3px solid var(--c-act);padding:3px 12px;margin-bottom:5px}.steps+.msg{margin-top:12px}.steps>.step{margin:6px 0 0}.steps[open]{padding-bottom:8px}
+.step>summary,.steps>summary{cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.step[open]>summary{margin-bottom:4px}.step.bad>summary::before{content:'Did not work: ';color:#ff7a8c}
 .msg.note{color:var(--soft);text-align:center;font-size:.88em}.msg.working{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.4}}
 .msg.ask{border:1.5px solid var(--c-ask);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--c-ask) 8%,#0b0b11)}.msg.ask .who{color:var(--c-ask)}.msg.ask .body{white-space:normal}
 .bang{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--c-ask);color:#14120c;font-style:normal;font-weight:800;margin-right:4px}
@@ -379,7 +380,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
     <button class="primary" data-act="new">New chat</button>
     <button class="icon" data-act="newwindow" title="New window" aria-label="New window">⧉</button>
     <nav id="nav"></nav>
-    <footer><div class="strip"><button type="button" class="stat" id="wifi" data-act="retest" title="Connection speed"><span class="meter"><i></i></span><span>Wi-Fi</span></button><button type="button" class="stat" id="ts" data-act="tailscale" title="Tailscale"><i class="light"></i><span>Tailscale</span></button><button type="button" class="stat" data-act="look"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.88-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0-1.2-2.88H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 2.88-1.2V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.87 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 1.2 2.88H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg><span>Settings</span></button></div><div id="status" hidden></div></footer>
+    <footer><button type="button" class="stat" id="newVer" hidden></button><div class="strip"><button type="button" class="stat" id="wifi" data-act="retest" title="Connection speed"><span class="meter"><i></i></span><span>Wi-Fi</span></button><button type="button" class="stat" id="ts" data-act="tailscale" title="Tailscale"><i class="light"></i><span>Tailscale</span></button><button type="button" class="stat" data-act="look"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.87 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.88-1.2l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0-1.2-2.88H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.2-2.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 2.88-1.2V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.87 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 1.2 2.88H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg><span>Settings</span></button></div><div id="status" hidden></div></footer>
     <button type="button" class="moveme" data-act="menuside" title="Move this menu to the other side" aria-label="Move this menu to the other side">⇄</button>
   </aside>
   <header class="top">
@@ -485,7 +486,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 
 <dialog id="dlgLook" aria-labelledby="setTitle"><form method="dialog" class="settings">
   <nav class="snav" aria-label="Settings sections"><h2 id="setTitle">Settings</h2>
-    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="dots">Dots</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button>
+    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="dots">Dots</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button><button type="button" data-go="updates">Updates</button>
     <span class="grow"></span><button class="primary" value="done">Done</button></nav>
   <div class="spanels">
     <section data-panel="appearance"><h3>Appearance</h3>
@@ -511,13 +512,14 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
     <section data-panel="side"><h3>Side chats</h3><p class="soft small">Type /btw and a question in any chat. It opens a small window that can see the chat, cannot use tools, and is thrown away when you close it.</p><div id="sSide" class="stack"></div></section>
     <section data-panel="keys"><h3>Shortcuts</h3><dl class="keys">
       <dt>⌘ K</dt><dd>Search</dd><dt>⌘ ,</dt><dd>Settings</dd><dt>Double-click</dt><dd>Open a chat</dd><dt>Arrows</dt><dd>Move around the graph</dd><dt>Shift and arrows</dt><dd>Jump over chats</dd><dt>/</dt><dd>Claude Code commands</dd><dt>!</dt><dd>Run a command yourself</dd><dt>/btw</dt><dd>Side question</dd><dt>Click a link</dt><dd>Open it on the right</dd><dt>Right-click a link</dt><dd>Open in Safari, or copy it</dd><dt>Escape</dt><dd>Stop Claude, or close a list</dd><dt>⌘ W</dt><dd>Close the chat tab</dd></dl></section>
+    <section data-panel="updates"><h3>Updates</h3><div id="sUpdate"></div><div id="sAuto" class="stack"></div></section>
     <section data-panel="data"><h3>Your data</h3><p class="soft small">Chats stay where Claude Code keeps them. This app keeps only its own notes: your layout, pins, settings and the list of commands. Nothing is sent anywhere except to the model you are chatting with, and OpenRouter if you switch on its credit bar.</p>
       <p class="soft small" id="sData"></p><button type="button" class="plain" data-do="reveal">Show the app’s data folder</button><button type="button" class="plain" data-do="edit">Edit the setups file</button><h3>Approval record</h3><p class="soft small">The last 60 answers, and which device they came from.</p><div id="sRecord"></div></section>
   </div></form></dialog>
 
 <dialog id="dlgSetup" aria-labelledby="setupTitle" style="width:min(520px,94vw)"><form method="dialog">
   <h2 id="setupTitle" style="font-size:21px">Add a setup</h2>
-  <fieldset><legend>Found in your router</legend><div id="addFound"></div></fieldset>
+  <fieldset><legend>Found on this Mac</legend><div id="addFound"></div></fieldset>
   <fieldset><legend>Or a command you type in Terminal to start Claude Code</legend><div class="fhead"><input class="field" id="addName" placeholder="One word, for example coder-private" aria-label="Command name"><button type="button" class="plain" data-do="command">Add</button></div></fieldset>
   <fieldset><legend>A provider you do not have yet</legend><button type="button" class="plain" data-do="helper">Set it up with Claude</button><p class="soft small" style="margin-top:6px">Opens a new chat with the request already written for you.</p></fieldset>
   <div class="foot"><span class="grow"></span><button class="primary" value="done">Close</button></div>

@@ -272,3 +272,5 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .quick button:hover{background:rgba(255,255,255,.17)}
 #scChats{max-height:220px;overflow:auto}
 #scChats button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+
+#newVer:not([hidden]){width:100%;justify-content:center;margin-bottom:6px;border-color:var(--accent);color:var(--text)}

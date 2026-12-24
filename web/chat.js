@@ -67,17 +67,30 @@ const ChatView = (() => {
     for (const type of ['wheel', 'pointerdown', 'pointermove', 'keydown']) log.addEventListener(type, e => { if (type !== 'pointermove' || e.buttons) touch(); }, { passive: true });
     log.addEventListener('scroll', () => { const left = log.scrollHeight - log.scrollTop - log.clientHeight; if (left < 2 || (left < 40 && log.scrollTop > last)) on = true; else if (log.scrollTop < last && Date.now() - hand < 600) on = false; last = log.scrollTop; });
     log.addEventListener('click', e => { const s = e.target.closest('summary'); if (s && !s.parentElement.open) on = false; }, true);
-    log.addEventListener('toggle', e => { if (e.target.matches('.step')) on = log.scrollHeight - log.scrollTop - log.clientHeight < 2; }, true); /* opening a step to read it: do not scroll away */
+    log.addEventListener('toggle', e => { if (e.target.matches('.step,.steps')) on = log.scrollHeight - log.scrollTop - log.clientHeight < 2; }, true); /* opening a step to read it: do not scroll away */
     const sizes = new ResizeObserver(() => { if (log.clientHeight) down(); else last = 0; }); sizes.observe(log); /* window, message box or tab changes, and messages that grow after they arrive, like pictures */
     new MutationObserver(list => { for (const m of list) if (m.target === log) for (const n of m.addedNodes) if (n.nodeType === 1) sizes.observe(n); down(); }).observe(log, { childList: true, subtree: true, characterData: true }); /* anything new */
     return { on: () => on, jump: () => { on = true; down(); } };
   }
 
   /* ----- putting things on screen ----- */
+  /* several steps in a row share one line, which names the newest; a single step stays as it is */
+  function titled(run) {
+    const list = [...run.querySelectorAll(':scope>.step')], bad = list.filter(s => s.matches('.bad')).length;
+    run.firstElementChild.innerHTML = `${list.length} steps${bad ? `, ${bad} did not work` : ''} <span class="soft">${list.at(-1).firstElementChild.innerHTML}</span>`;
+  }
+  function gather(t, el) {
+    const last = t.log.lastElementChild, prev = last?.matches('.working') ? last.previousElementSibling : last;
+    if (!prev?.matches('.step,.steps')) return false;
+    let run = prev;
+    if (prev.matches('.step')) { run = document.createElement('details'); run.className = 'msg steps'; run.open = prev.open; run.innerHTML = '<summary class="who"></summary>'; prev.replaceWith(run); run.append(prev); }
+    run.append(el); titled(run); return true;
+  }
   function put(t, cls, who, html, before) {
     const step = /\bstep\b/.test(cls), el = document.createElement(step ? 'details' : 'div'), top = step ? 'summary' : 'div'; el.className = 'msg ' + cls; /* a step stays folded until you open it */
     el.innerHTML = (who ? `<${top} class="who">${who}</${top}>` : '') + `<div class="body">${html}</div>`;
     if (t.moving) el.classList.add('fresh');
+    if (step && !before && gather(t, el)) return el;
     t.log.insertBefore(el, before || null);
     return el;
   }
@@ -119,7 +132,7 @@ const ChatView = (() => {
     el.classList.add('over');
     if (Agents.result(t, id, text, failed) && !failed) return; /* what it found is inside its own box */
     if (!text) return;
-    const step = el.matches('.step'); if (failed && step) el.classList.add('bad');
+    const step = el.matches('.step'); if (failed && step) { el.classList.add('bad'); if (el.parentElement?.matches('.steps')) titled(el.parentElement); }
     el.insertAdjacentHTML('beforeend', `<details class="out${failed ? ' bad' : ''}"${step ? ' open' : ''}><summary>${failed ? 'Did not work' : 'Result'}</summary><pre>${esc(text)}</pre></details>`);
   }
   /* one saved or incoming message from either side */
@@ -149,13 +162,14 @@ const ChatView = (() => {
   }
   function load(t, data) {
     const back = t.newest.on() ? null : t.log.scrollHeight - t.log.scrollTop; /* reading back: stay on the same messages */
-    const opened = [...t.uses].filter(([, el]) => el.matches('.step[open]')).map(([id]) => id);
+    const opened = [...t.uses].filter(([, el]) => el.matches('.step[open]')).map(([id]) => id), runs = [...t.uses].filter(([, el]) => el.parentElement?.matches('.steps[open]')).map(([id]) => id);
     t.log.innerHTML = '';
     /* a mirror says so above the transcript, since the note below is replaced with every catch-up */
     if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear(); t.stream = null; t.raw = '';
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
     for (const r of data.items) take(t, r);
     for (const id of opened) t.uses.get(id)?.setAttribute('open', '');
+    for (const id of runs) t.uses.get(id)?.closest('.steps')?.setAttribute('open', '');
     if (!data.items.length) note(t, 'No messages yet.');
     Agents.ask(t);
     if (back === null) t.newest.jump(); else t.log.scrollTop = t.log.scrollHeight - back;

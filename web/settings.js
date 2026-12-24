@@ -8,6 +8,7 @@ const Settings = (() => {
   function show(panel) {
     dlg.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== panel);
     dlg.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === panel));
+    if (panel === 'updates') host({ op: 'updates' });
     if (panel === 'setups') { paintAccount(); host({ op: 'account' }); }
   }
   function sub(which) {
@@ -38,6 +39,7 @@ const Settings = (() => {
       + tick('cost', 'Show what each chat has cost', 'Counted from now on. For your subscription it is what the same work would cost at API prices.', p.cost)
       + tick('balance', 'Show OpenRouter credit left', 'Uses the OpenRouter key your router already has, sends it only to openrouter.ai, and keeps no copy.', p.balance);
     $('#sSide').innerHTML = tick('btwSave', 'Note side questions in memory.md', 'Each /btw question and answer is added to memory.md in that chat’s folder. Nothing already in the file is changed.', p.btwSave);
+    $('#sAuto').innerHTML = tick('autoUpdate', 'Update by itself', 'Asks GitHub once a night, then restarts Orrelis while you are away and nothing is running. Otherwise the new version starts the next time you open the app. Nothing about you or your chats is sent.', p.autoUpdate);
     $('#sTerm').value = p.termSize || 13;
     $('#sData').textContent = $('#status').textContent; host({ op: 'record' });
   }
@@ -48,6 +50,14 @@ const Settings = (() => {
   }
   $('#dotColours').addEventListener('input', e => { const k = e.target.dataset.dot; if (k) { store.set('dots', { ...store.get('dots', {}), [k]: e.target.value }); applyDots(true); } });
   $('#dotReset').addEventListener('click', () => { store.set('dots', {}); applyDots(true); paintDots(); });
+  /* what the Mac side says about new versions */
+  function updates(u) {
+    const when = u.checked ? new Date(u.checked).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const state = u.busy ? 'Checking…' : u.failed ? `Version ${u.failed} could not replace this one. Allow Orrelis under System Settings, Privacy & Security, App Management, or download it yourself.`
+      : u.ready ? `Version ${u.ready} is ready. It starts when Orrelis restarts.` : u.note || (when ? `Up to date. Last checked ${when}.` : 'Not checked yet.');
+    $('#sUpdate').innerHTML = `<div class="srow"><div class="grow"><b>Version ${esc(u.version)}</b><span class="soft small" role="status">${esc(state)}</span></div>${u.failed ? '<button type="button" class="plain" data-do="updatePage">Download page</button>' : ''}${u.ready ? '<button type="button" class="primary" data-do="relaunch">Restart now</button>' : `<button type="button" class="plain" data-do="updateCheck" ${u.busy ? 'disabled' : ''}>Check now</button>`}</div>`;
+    const b = $('#newVer'); b.hidden = !u.ready; b.textContent = u.ready ? `Version ${u.ready} is ready` : ''; b.onclick = () => open('updates');
+  }
   /* every answer to an approval, from the Mac, the phone or a notification */
   function record(list) {
     $('#sRecord').innerHTML = list.map(r => `<div class="srow"><div class="grow"><b>${esc(r.what)}${r.title ? ' · ' + esc(r.title) : ''}</b><span class="soft small clip" title="${esc(r.text || '')}">${esc(r.text || '')}</span><span class="soft small">${esc(new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}, ${esc(r.from)}</span></div></div>`).join('') || '<p class="soft small">Nothing has been answered yet.</p>';
@@ -74,7 +84,8 @@ const Settings = (() => {
     const b = e.target.closest('[data-go],[data-sub-go],[data-hide],[data-do]'); if (!b) return;
     const d = b.dataset;
     if (d.go) show(d.go);
-    else if (d.do === 'signin' || d.do === 'signinStop') host({ op: d.do });
+    else if (['signin', 'signinStop', 'updateCheck', 'updatePage'].includes(d.do)) host({ op: d.do });
+    else if (d.do === 'relaunch') { dlg.close(); App.restart(); }
     else if (d.subGo) sub(d.subGo);
     else if (d.hide) host({ op: 'hideSetup', id: d.hide, hidden: !setupOf(d.hide).hidden });
     else if (d.do === 'usual') { store.set('profile', editing); paintModel(); drawNav(); }
@@ -103,12 +114,14 @@ const Settings = (() => {
   function paintSetups() {
     const have = name => PROFILES.some(p => routerName(p) === name);
     const rows = ROUTER.setups.filter(s => !have(s.name)).map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small">${s.enabled ? esc(nice(s.models.default.split('/').pop())) : 'Switched off in your router. Turn it on there first.'}</span></div>${s.enabled ? `<button type="button" class="primary" data-add="${esc(s.name)}">Add</button>` : ''}</div>`).join('');
-    $('#addFound').innerHTML = rows || '<p class="soft small">Every setup in your router is already in the list.</p>';
+    const cmds = (ROUTER.commands || []).filter(c => !PROFILES.some(p => p.command === `${c.name} "$@"`)).map(c => `<div class="srow"><div class="grow"><b>${esc(c.label)}</b><span class="soft small">Found on this Mac. Its server has to be running.</span></div><button type="button" class="primary" data-addcmd="${esc(c.name)}">Add</button></div>`).join('');
+    $('#addFound').innerHTML = rows + cmds || '<p class="soft small">Every setup in your router is already in the list.</p>';
   }
   function addSetup() { paintSetups(); $('#addName').value = ''; $('#dlgSetup').showModal(); }
   $('#dlgSetup').addEventListener('click', e => {
-    const b = e.target.closest('[data-add],[data-do]'); if (!b) return;
+    const b = e.target.closest('[data-add],[data-addcmd],[data-do]'); if (!b) return;
     if (b.dataset.add) { host({ op: 'addSetup', name: b.dataset.add, kind: 'router' }); $('#dlgSetup').close(); }
+    else if (b.dataset.addcmd) { host({ op: 'addSetup', name: b.dataset.addcmd, kind: 'command' }); $('#dlgSetup').close(); }
     else if (b.dataset.do === 'command') {
       const name = $('#addName').value.trim();
       if (!/^[A-Za-z0-9._-]+$/.test(name)) return toast('One word only, exactly as you would type it in Terminal.');
@@ -118,5 +131,6 @@ const Settings = (() => {
 
   $('#addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgSetup [data-do=command]').click(); } });
 
-  return { record, account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
+  host({ op: 'updates' });
+  return { updates, record, account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
 })();

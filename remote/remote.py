@@ -385,9 +385,10 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text", ""))[:8000]
             folder = str(body.get("folder", ""))
             profile = re.sub(r"[^\w.-]", "", str(body.get("profile", "")))
-            if not text.strip() or not folder.startswith("/"):
+            files = [f for f in body.get("files") or [] if re.fullmatch(r"[0-9a-f]{32}", str(f))][:10]
+            if not (text.strip() or files) or not folder.startswith("/"):
                 return self.send(400, {"error": "empty"})
-            return self.send(200, {"id": put("inbox", {"new": True, "folder": folder,
+            return self.send(200, {"id": put("inbox", {"new": True, "folder": folder, "files": files,
                                                        "profile": profile, "text": text, "at": time.time()})})
         if self.path == "/api/tune":
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))

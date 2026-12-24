@@ -11,7 +11,7 @@ const setupOf = id => SETUPS.find(p=>p.id===id);
 const routerName = p => p?.command.match(/^ccr ([\w.-]+) /)?.[1] || '';
 const routerSetup = p => ROUTER.setups.find(s=>s.name===routerName(p));
 const storeOf = p => p?.store ?? (p?.sharesChats===false ? p.id : ''); /* '' means it uses the shared chat folder */
-const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13}, store.get('prefs',{}));
+const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true}, store.get('prefs',{}));
 const family = m => m.startsWith('claude') ? 'claude' : 'router';
 const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(/-\d{8}$/,'').replace(/^claude-/,'');
   if(m.startsWith('claude')) return s.replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1').replace(/^./,c=>c.toUpperCase());

@@ -422,7 +422,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var decisionsSeen = Set<String>()
     var watchingDecisions = false
     var watchingInbox = false
-    let connection = Connection()
+    let connection = Connection(), updater = Updater()
     lazy var phone: Phone = { let p = Phone(); p.answer = { [weak self] tab, request, v in self?.call("App.answer(\(js(tab)),\(js(request)),\(js(v)),'Phone notification')") }; return p }()
     var widened: (from: NSRect, to: NSRect)?
     let page = resources.appendingPathComponent("web/index.html")
@@ -486,6 +486,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         splash("Reading your chats…")
         refresh(first: true)
         updatePhonePage()
+        startUpdates()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             self?.noticeNewVersion()
             guard let self, self.ready, self.window.occlusionState.contains(.visible) else { return }
@@ -753,6 +754,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "live": shareLive(m)
         case "stopAgent": if let task = m["task"] as? String, isWord(task) { chats[tab]?.control(["subtype": "stop_task", "task_id": task]) }
         case "relaunch": relaunch()
+        case "updates": updater.tell()
+        case "updateCheck": updater.check()
+        case "updatePage": NSWorkspace.shared.open(Updater.page)
         case "seen":
             // the date on this empty file is when the chat was last looked at, in any window or on the phone
             guard let sid = m["sid"] as? String, isWord(sid), !sid.contains(".") else { return }
@@ -1038,6 +1042,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     @objc func newWindowFromDock() { newWindow() }
 
     @objc func openSettings() { call("Settings.open()") }
+    @objc func checkUpdates() { call("Settings.open('updates')"); updater.check() }
 
     @objc func closeTab() {
         if let pane, let focus = window.firstResponder as? NSView, focus.isDescendant(of: pane) { hidePane() } else { call("App.closeActive()") }
@@ -1050,13 +1055,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             for (name, action, key) in items {
                 if name == "-" { sub.addItem(.separator()); continue }
                 let item = NSMenuItem(title: name, action: action, keyEquivalent: key)
-                if action == #selector(closeTab) || action == #selector(openSettings) { item.target = self }
+                if action == #selector(closeTab) || action == #selector(openSettings) || action == #selector(checkUpdates) { item.target = self }
                 sub.addItem(item)
             }
             holder.submenu = sub
             bar.addItem(holder)
         }
-        menu("Orrelis", [("Settings…", #selector(openSettings), ","), ("-", nil, ""), ("Hide Orrelis", #selector(NSApplication.hide(_:)), "h"), ("-", nil, ""), ("Quit Orrelis", #selector(NSApplication.terminate(_:)), "q")])
+        menu("Orrelis", [("Settings…", #selector(openSettings), ","), ("Check for Updates…", #selector(checkUpdates), ""), ("-", nil, ""), ("Hide Orrelis", #selector(NSApplication.hide(_:)), "h"), ("-", nil, ""), ("Quit Orrelis", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("-", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"),
                       ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         menu("Window", [("Close Chat Tab", #selector(closeTab), "w"), ("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])

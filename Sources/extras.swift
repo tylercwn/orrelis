@@ -360,11 +360,15 @@ extension Controller {
             guard !text.isEmpty || !files.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
                 guard let folder = m["folder"] as? String, folder.hasPrefix("/") else { answer(false, "No folder was given."); continue }
-                web.callAsyncJavaScript("return App.remoteNew(folder, profile, text)",
-                                        arguments: ["folder": folder, "profile": m["profile"] as? String ?? "", "text": text],
-                                        in: nil, in: .page) { result in
-                    let started = (try? result.get()) as? Bool == true
-                    answer(started, started ? "Started a new chat." : "That folder is not one of your projects.")
+                // the folder is checked before any file is put in it
+                web.callAsyncJavaScript("return App.remoteKnows(folder)", arguments: ["folder": folder], in: nil, in: .page) { result in
+                    guard (try? result.get()) as? Bool == true else { return answer(false, "That folder is not one of your projects.") }
+                    guard let paths = self.bringIn(files, to: folder) else { return answer(false, "The files could not be copied into that folder.") }
+                    self.web.callAsyncJavaScript("return App.remoteNew(folder, profile, text, files)",
+                                                 arguments: ["folder": folder, "profile": m["profile"] as? String ?? "", "text": text, "files": paths], in: nil, in: .page) { result in
+                        let started = (try? result.get()) as? Bool == true
+                        answer(started, started ? "Started a new chat." : "The Mac could not start that chat.")
+                    }
                 }
                 continue
             }
