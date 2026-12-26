@@ -5,10 +5,12 @@ const Settings = (() => {
   const tick = (key, label, help, on) => `<label class="tick"><input type="checkbox" data-pref="${key}" ${on ? 'checked' : ''}><span><b>${label}</b><span class="soft small">${help}</span></span></label>`;
   let editing = '';
 
+  dlg.addEventListener('close', () => Phone.watch(false));
   function show(panel) {
     dlg.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== panel);
     dlg.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === panel));
     if (panel === 'updates') host({ op: 'updates' });
+    Phone.watch(panel === 'phone');
     if (panel === 'setups') { paintAccount(); host({ op: 'account' }); }
   }
   function sub(which) {
@@ -41,7 +43,7 @@ const Settings = (() => {
     $('#sSide').innerHTML = tick('btwSave', 'Note side questions in memory.md', 'Each /btw question and answer is added to memory.md in that chat’s folder. Nothing already in the file is changed.', p.btwSave);
     $('#sAuto').innerHTML = tick('autoUpdate', 'Update by itself', 'Asks GitHub once a night, then restarts Orrelis while you are away and nothing is running. Otherwise the new version starts the next time you open the app. Nothing about you or your chats is sent.', p.autoUpdate);
     $('#sTerm').value = p.termSize || 13;
-    $('#sData').textContent = $('#status').textContent; host({ op: 'record' });
+    $('#sData').textContent = $('#status').textContent; host({ op: 'record' }); if (typeof Links !== 'undefined') Links.ask();
   }
   /* the colour of every dot */
   function paintDots() {
@@ -102,6 +104,7 @@ const Settings = (() => {
     else if (el.id === 'mUltra') setDefault({ ultracode: el.checked });
     else if (el.id === 'mMode') store.set('mode', el.value);
     else if (el.id === 'mSend') setPref('send', el.value);
+    else if (el.id === 'sBrowser') { setPref('browser', el.value); Links.ask(); }
     else if (el.id === 'sTerm') setPref('termSize', +el.value);
     else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
     else if (el.id === 'sWords') { SIDE.words = +el.value; saveSide(); }

@@ -276,7 +276,7 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 #newVer:not([hidden]){width:100%;justify-content:center;margin-bottom:6px;border-color:var(--accent);color:var(--text)}
 
 /* ----- Approvals: boxes in a grid, or gathered round the open chat ----- */
-#apprBar,#apprBoxes,#apprFoot,.backb{display:none}
+#apprBar,#apprBoxes,#apprFoot,.chead button.backb{display:none}
 .appr #apprBoxes,.appr:not(.open) #apprFoot{display:block}
 .appr:not(.open) #terms,.appr #termbar,.appr #tabs{display:none}
 .appr:not(.open) #apprBar{display:flex;gap:10px;align-items:center;flex:none;padding:10px 12px}
@@ -305,7 +305,7 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .abox[data-kind=strip] .aask{flex-direction:row}.abox[data-kind=strip] .aask>:not(.row2){display:none}.abox[data-kind=strip].asks .amsg{display:none}
 .abox:is([data-kind=strip],[data-kind=side]) .aask .row2{gap:5px;flex-wrap:nowrap}.abox:is([data-kind=strip],[data-kind=side]) .aask button{min-height:24px;padding:2px 9px;font-size:11.5px;white-space:nowrap}
 #apprBoxes>.none{padding:80px 20px;text-align:center;color:var(--soft)}#apprBoxes>.none[hidden]{display:none}
-.appr.open .backb{display:grid;font-size:20px;line-height:1}
+.appr.open .chead button.backb{display:grid;font-size:20px;line-height:1}
 .appr.open #terms{animation:fade .26s ease-out}
 .appr.open .chatpane{background:none}.appr.open .chatpane[hidden]{display:none}
 .appr.open .chead{margin:var(--mt) var(--mr) 0 var(--ml);border:.5px solid var(--hair);border-radius:14px 14px 0 0;background:var(--c-bg)}
@@ -313,3 +313,12 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .appr.open .hmenu{top:calc(var(--mt) + 44px);right:calc(var(--mr) + 8px)}
 .appr.open .cfoot{z-index:5}
 @media(prefers-reduced-motion:reduce){.abox{transition:none}.appr.open #terms{animation:none}}
+.appr.open .cfoot>.working{bottom:calc(100% + var(--mb))}
+
+/* ----- Connect your phone ----- */
+.psteps{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}.psteps li{display:grid;grid-template-columns:26px 1fr auto;gap:4px 12px;align-items:center;padding:12px 14px;border:.5px solid var(--hair);border-radius:14px;background:rgba(255,255,255,.045)}
+.psteps .n{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.1);font-weight:650;font-size:12.5px}.psteps li.done .n{background:#30d158;color:#06210f}.psteps li.later{opacity:.5}
+.psteps .soft{display:block;margin-top:2px;line-height:1.45}.psteps .qr{grid-column:1/-1;display:grid;justify-items:center;gap:8px;padding-top:10px}.psteps .qr img{width:208px;height:208px;border-radius:10px;image-rendering:pixelated;background:#fff}
+.psteps .two2{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+[data-panel=phone] details{border-top:.5px solid var(--hair);padding:10px 2px}[data-panel=phone] summary{cursor:pointer;font-weight:600;font-size:13px}[data-panel=phone] ul{margin:8px 0 2px;padding-left:18px;line-height:1.5}[data-panel=phone] .foot2{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:760px){.psteps li{grid-template-columns:26px 1fr}.psteps li>:last-child:not(.qr):not(:nth-child(2)){grid-column:2;justify-self:start}}

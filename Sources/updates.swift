@@ -142,5 +142,8 @@ extension Controller {
             self?.relaunch()
         }
     }
-    func applicationWillTerminate(_ notification: Notification) { updater.swap() }
+    func applicationWillTerminate(_ notification: Notification) {
+        updater.swap()
+        try? FileManager.default.removeItem(at: windowsFolder.appendingPathComponent("\(getpid()).json")) // this window's chats are free again
+    }
 }

@@ -131,7 +131,7 @@ extension Controller {
             if isWeb(url), via.range(of: #"^(Default|Profile \d{1,4})$"#, options: .regularExpression) != nil {
                 // the Chrome profile is what decides which account you are signed in to
                 if run("/usr/bin/open", ["-na", "Google Chrome", "--args", "--profile-directory=" + via, url.absoluteString]).status != 0 { complain("Chrome did not open.") }
-            } else if isWeb(url), via == "safari" { openInSafari(url) } else { NSWorkspace.shared.open(url) }
+            } else if isWeb(url) { openOutside(url, with: via == "safari" ? "com.apple.Safari" : chosenBrowser) } else { NSWorkspace.shared.open(url) }
         case "path":
             let path = expanded(target)
             var directory: ObjCBool = false
@@ -224,7 +224,7 @@ extension Controller {
     /// Shows the last downloaded prices and, once a day, fetches the public list again. No key and nothing about you is sent.
     func prices() {
         let file = support.appendingPathComponent("prices.json")
-        if let saved = readJSON("prices.json") { call("Object.assign(window.CC_PRICES,\(js(saved)))") }
+        if let saved = readJSON("prices.json") { call("window.CC_PRICES&&Object.assign(CC_PRICES,\(js(saved)))") }
         let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
         // a list saved before the app noted which models can see pictures is fetched again
         let complete = ((readJSON("prices.json") as? [String: Any])?["models"] as? [String: [String: Any]])?.values.contains { $0["see"] != nil } ?? false
@@ -248,7 +248,7 @@ extension Controller {
             day.dateFormat = "d MMM yyyy"
             let value: [String: Any] = ["date": day.string(from: Date()), "models": models]
             try? Data(js(value).utf8).write(to: file, options: .atomic)
-            DispatchQueue.main.async { self?.call("Object.assign(window.CC_PRICES,\(js(value)))") }
+            DispatchQueue.main.async { self?.call("window.CC_PRICES&&Object.assign(CC_PRICES,\(js(value)))") }
         }.resume()
     }
 }
@@ -276,9 +276,10 @@ extension Controller {
 
     /// The setups, models and per-chat choices the phone page draws its buttons from.
     func publishRemote(_ data: [String: Any]) {
-        if let json = try? JSONSerialization.data(withJSONObject: data, options: [.sortedKeys]) {
-            try? json.write(to: support.appendingPathComponent("remote-state.json"), options: .atomic)
-        }
+        lastRemote = data
+        try? FileManager.default.createDirectory(at: windowsFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? Data(js(data["chats"] ?? [String: Any]()).utf8).write(to: windowsFolder.appendingPathComponent("\(getpid()).json"), options: .atomic)
+        shareState()
     }
 
     /// Chats that have gone quiet while working, so the phone can say the Mac may be waiting for a permission answer.
@@ -330,7 +331,7 @@ extension Controller {
     func watchInbox() {
         guard !watchingInbox else { return }
         watchingInbox = true
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.takeInbox() }
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.lookAtWindows(); self?.takeInbox() }
     }
 
     /// Runs each waiting phone message in a chat that is open here, then answers the phone through the outbox folder.
@@ -344,7 +345,9 @@ extension Controller {
             guard let data = try? Data(contentsOf: file),
                   let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let id = m["id"] as? String, !id.isEmpty else { try? FileManager.default.removeItem(at: file); continue }
-            try? FileManager.default.removeItem(at: file)
+            // a chat another window is running: that window takes it
+            if let sid = m["sid"] as? String, elsewhere[sid] != nil, Date().timeIntervalSince1970 - (m["at"] as? Double ?? 0) < 12 { continue }
+            guard (try? FileManager.default.removeItem(at: file)) != nil else { continue } // another window was quicker
             let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             func answer(_ ok: Bool, _ why: String) {
                 let body: [String: Any] = ["ok": ok, "why": why, "at": ISO8601DateFormatter().string(from: Date())]
@@ -377,7 +380,7 @@ extension Controller {
                        "moved": "That chat's folder has moved or been deleted, so it can only be read.",
                        "terminal": "That chat is open in the terminal view on the Mac. Switch it to the chat view there.",
                        "btw": "Side questions only work on the Mac.",
-                       "mirror": "That chat is running in another window. Use that window.",
+                       "mirror": "That chat is running in iTerm or another app on the Mac, so it can only be read here.",
                        "busy": "Claude is still working in that chat. Try again when it stops.",
                        "elsewhere": "This chat is also open in another window or in iTerm on the Mac. Close it there, then send again.",
                        "bad": "The Mac does not offer that choice for this chat."]
@@ -401,7 +404,7 @@ extension Controller {
                 let ready = (try? result.get()) as? [String: Any], code = ready?["code"] as? String ?? "closed"
                 guard code == "ok" else { return answer(false, why[code] ?? "That did not work.") }
                 guard let paths = self.bringIn(files, to: ready?["folder"] as? String ?? "") else { return answer(false, "The files could not be copied into this chat's folder.") }
-                self.web.callAsyncJavaScript("return App.remoteSayBySid(sid, text, files)", arguments: ["sid": sid, "text": text, "files": paths], in: nil, in: .page) { result in
+                self.web.callAsyncJavaScript("return App.remoteSayBySid(sid, text, files, pics, before)", arguments: ["sid": sid, "text": text, "files": paths, "pics": m["pics"] as? [String] ?? [], "before": m["before"] as? [String] ?? []], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", code == "ok" ? "Sent." : why[code] ?? "That did not work.")
                 }
@@ -434,9 +437,10 @@ extension Controller {
     }
 
     /// Keeps an installed phone page in step with the app; its server restarts itself when its file changes.
-    func updatePhonePage() {
+    func updatePhonePage(create: Bool = false) {
         let to = support.appendingPathComponent("remote"), from = resources.appendingPathComponent("remote")
-        guard FileManager.default.fileExists(atPath: to.appendingPathComponent("remote.py").path) else { return }
+        if create { try? FileManager.default.createDirectory(at: to, withIntermediateDirectories: true) }
+        guard create || FileManager.default.fileExists(atPath: to.appendingPathComponent("remote.py").path) else { return }
         for name in ["scan.py", "index.html", "link.py", "lock.py", "remote.py"] { // the server last, so it starts again with the rest in place
             guard let new = try? Data(contentsOf: from.appendingPathComponent(name)), new != (try? Data(contentsOf: to.appendingPathComponent(name))) else { continue }
             try? new.write(to: to.appendingPathComponent(name), options: .atomic)
@@ -502,6 +506,7 @@ extension Controller {
         func changed(_ path: String) -> Double { ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0 }
         let live = liveFile(sid), fresh = Date().timeIntervalSince1970 - changed(live.path) < 60
         var out = (fresh ? (try? Data(contentsOf: live)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } : nil) ?? [:]
+        if elsewhere[sid] != nil { out["asks"] = ((readJSON("approvals.json") as? [String: Any])?["list"] as? [[String: Any]] ?? []).filter { $0["sid"] as? String == sid } }
         out["stamp"] = chatFile(sid).map { changed($0.path) } ?? 0
         call("App.peeked(\(js(tab)),\(js(out)))")
     }

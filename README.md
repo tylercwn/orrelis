@@ -36,6 +36,7 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 
 - **Finds every chat** in `~/.claude/projects`, plus chats kept separately by Claude Code Router setups, with titles, folders, models and when you last used them.
 - **Approvals tab:** your 10 latest chats as large boxes, each with its title, last message and any waiting **Allow** and **Deny** buttons. Click a box to open that chat in the middle with the others around it; click any other box to go back. Filters show chats that need you, have something new, are working, open or pinned, or belong to one project.
+- **Links your way:** clicking a link in a chat opens it beside the chat. Control-click it to open it in Orrelis, open it in your browser, or copy it. Pick the browser under **Settings > Appearance**.
 - **More views:** a graph of your folders with chats stacked above them, and a grid desktop you arrange yourself. A keyboard-friendly tree opens from the search box.
 - **Chats inside the app:** a proper chat screen with streamed replies, tool calls, file edits shown as diffs, and approval buttons. Or switch to Claude Code's own terminal screen, or open the chat in iTerm.
 - **Approvals without the hunt:** anything waiting for you shows in the sidebar; press Enter to approve the request in the chat you are in. A denied request keeps "Try again" and "Run it here".
@@ -43,8 +44,9 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **Photos and files:** drag them into a chat or paste them. They stay where they are on your Mac and show up in the conversation. A pasted screenshot has no file of its own, so it is kept in the app's `Pasted pictures` folder. If the model you picked can't see pictures, the app says so before you send and suggests ones in the same setup that can.
 - **Steps stay out of the way:** commands and file edits fold into one line, so you read what Claude says. Open the line to see them all.
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
-- **Replies appear as they are written**, including in a second window showing the same chat.
-- **Pin, rename and fork** from the three dots beside a chat. A new name is the chat's real name, in Claude Code too.
+- **Replies appear as they are written**, including in a second window showing the same chat. Type, stop Claude or press Allow in either window.
+- **The three dots beside a chat** pin, rename or fork it, start a new chat in the same folder, or open it in Finder or iTerm. A new name is the chat's real name, in Claude Code too.
+- **Connect your phone:** scan a code in **Settings > Phone** to read, reply and approve from anywhere ([how](#your-chats-on-your-phone-over-tailscale)).
 - **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone. While Claude is still working there, a smaller white dot glows in its place. **Settings > Dots** changes the colour of every dot.
 - **See who is using Chrome:** an orange dot beside a chat means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
 - **Sign back in to Claude** from Settings, Setups, without a terminal.
@@ -128,21 +130,25 @@ Restart Orrelis after creating the file. Questions and plans still need the Mac;
 
 ## Your chats on your phone, over Tailscale
 
-`remote/` holds a small web page that shows your chats, answers approvals, and sends a message into a chat that is already open on the Mac. It listens **only** on the Mac's Tailscale address, and every request must carry a long random token or the key handed out for your Work password, so nothing is reachable from the internet or from ordinary Wi-Fi.
+Read your chats, reply, and press **Allow** or **Deny** from your phone. It works over [Tailscale](https://tailscale.com), a free app that links your own devices privately. The page listens **only** on the Mac's Tailscale address, and every request must carry a long random key or your password's sign-in, so nothing is reachable from the internet or from ordinary Wi-Fi.
 
-Open Orrelis once, then:
+### Set it up
 
-```sh
-# copies the page into Orrelis's folder and starts it; run it again after a reboot
-./remote/start.sh
+Open **Settings > Phone** and follow the four steps. Each turns green when it is done.
 
-# puts the full link (with the token) on the clipboard without printing it
-/usr/bin/python3 "$HOME/Library/Application Support/Orrelis/remote/link.py"
-```
+1. **Tailscale:** install it on this Mac and on your phone, and sign in to both with the same account.
+2. **Turn on** the phone page.
+3. **Choose a password.** You can skip this, but then anyone holding your link or your unlocked phone can use your chats.
+4. **Show code**, point your phone's camera at it and tap the link. In Safari, **Share → Add to Home Screen** keeps it as an app.
 
-The first run writes `remote.json` with the token, the port and the Tailscale address; only you can read it.
+The page starts again whenever Orrelis opens. Add Orrelis to your login items (there is a button for it in the same place) and it comes back by itself after a restart.
 
-- Open the link once in Safari, then **Share → Add to Home Screen** for an app icon. A Shortcut with a single **Open URLs** action does the same, so the key is never typed.
+**If your phone cannot open it:** check that Tailscale is switched on on the phone, that both devices use the same Tailscale account, and that the Mac is awake with step 2 saying **Running**.
+
+**Lost a phone?** **Disconnect every phone** makes the old link and code useless. Remove the phone from your Tailscale account as well.
+
+### Using it
+
 - What the phone can do: tap the **menu button** for the sections (**Home**, **Approvals**, **New chat**, **Approval record**) and every chat, searchable, and the **Orrelis logo** to go home. **Approvals** shows the same boxes and filters as on the Mac. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. A new chat, with photos and files if you like, can only start in a folder you already use.
 - Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
 - While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. The reply appears as it is written.
@@ -153,18 +159,13 @@ The first run writes `remote.json` with the token, the port and the Tailscale ad
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
 - The server writes requests to no log; the token is never printed.
 
-### A password, and a Work page inside Home Assistant
+### The password, and a Work page inside Home Assistant
 
-```sh
-# opens a pop-up on the Mac where you choose the password; run it again to change it
-/usr/bin/python3 "$HOME/Library/Application Support/Orrelis/remote/lock.py"
-```
-
-Once a password is set, the phone page asks for it too, and the link alone opens nothing.
+Choose or change the password in **Settings > Phone**. Once it is set the link alone opens nothing.
 
 - The Mac checks the password and keeps only a salted scramble of it (PBKDF2, 600,000 rounds). Five wrong tries shut everyone out for 15 minutes.
 - It locks after 10 minutes without a touch, when you press **Lock now**, when the password changes and when the page's server restarts.
-- The same page is at `/work`, for a Home Assistant dashboard: **Settings > Dashboards > Add dashboard > Webpage**, with `http://<your Mac's Tailscale address>:8765/work`. Home Assistant only shows the page; no chats, commands or passwords are stored in it.
+- The same page is at `/work`, for a Home Assistant dashboard: **Settings > Dashboards > Add dashboard > Webpage**, with the address from **Copy link** in **Settings > Phone** (it ends in `/work` once a password is set). Home Assistant only shows the page; no chats, commands or passwords are stored in it.
 - Only the Home Assistant address in `homeassistant.json` may show it. If you open Home Assistant by other addresses too, add them to `remote.json`: `"frames": ["http://192.168.1.10:8123"]`, then restart the page.
 - A Home Assistant opened over `https://` cannot show it, because browsers block an `http://` page inside a secure one.
 - Every request shows in full before **Allow**; one too long to show can only be denied there. Each answer is kept in the **Approval record** with its time and device, on the phone and under **Settings > Your data**.

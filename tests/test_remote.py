@@ -1,7 +1,9 @@
 """Checks for the phone page's server, in a made-up home folder. Run: python3 tests/test_remote.py"""
+import errno
 import http.client
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -79,6 +81,50 @@ class PhoneServer(unittest.TestCase):
         waiting = sorted((remote.SUPPORT / "inbox").glob("*.json"))
         self.assertEqual([f.stem for f in waiting], ids)
         self.assertEqual(json.loads(waiting[0].read_text())["files"], ["a" * 32])
+
+
+class StartUp(unittest.TestCase):
+    """What the Mac app relies on: a free port, the right address, and who used the page last."""
+
+    def test_takes_the_next_port_when_the_usual_one_is_busy(self):
+        first = remote.free_port()
+        with socket.socket() as other:
+            other.bind(("", first))
+            other.listen()
+            self.assertGreater(remote.free_port(), first)
+
+    def start(self, bind, address):
+        """Run the server's start-up with a pretend Tailscale address; returns the address it chose."""
+        remote.SUPPORT.mkdir(parents=True, exist_ok=True)
+        remote.CONFIG.write_text(json.dumps({"token": "keep me", "port": 8765, "bind": bind}))
+        real = remote.tailscale_ip, remote.ThreadingHTTPServer
+        chosen = []
+
+        def pretend(where, _):
+            chosen.append(where[0])
+            raise OSError(errno.EADDRINUSE, "busy")
+        remote.tailscale_ip, remote.ThreadingHTTPServer = lambda: address, pretend
+        try:
+            with self.assertRaises(SystemExit):
+                remote.main()
+        finally:
+            remote.tailscale_ip, remote.ThreadingHTTPServer = real
+        kept = json.loads(remote.CONFIG.read_text())
+        self.assertEqual((kept["token"], kept["bind"]), ("keep me", chosen[0]))
+        remote.CONFIG.unlink()
+        return chosen[0]
+
+    def test_follows_a_new_tailscale_address_but_not_one_you_chose(self):
+        self.assertEqual(self.start("100.64.0.1", "100.64.0.2"), "100.64.0.2")
+        self.assertEqual(self.start("100.64.0.1", ""), "100.64.0.1")
+        self.assertEqual(self.start("127.0.0.1", "100.64.0.2"), "127.0.0.1")
+
+    def test_remembers_who_used_it_last_privately(self):
+        remote.SUPPORT.mkdir(parents=True, exist_ok=True)
+        remote.used_by("iPhone")
+        note = remote.SUPPORT / "phone-used.json"
+        self.assertEqual(json.loads(note.read_text())["who"], "iPhone")
+        self.assertEqual(note.stat().st_mode & 0o777, 0o600)
 
 
 class WorkPassword(PhoneServer):

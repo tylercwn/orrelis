@@ -80,7 +80,7 @@ const ChatView = (() => {
     run.firstElementChild.innerHTML = `${list.length} steps${bad ? `, ${bad} did not work` : ''} <span class="soft">${list.at(-1).firstElementChild.innerHTML}</span>`;
   }
   function gather(t, el) {
-    const last = t.log.lastElementChild, prev = last?.matches('.working') ? last.previousElementSibling : last;
+    const prev = t.log.lastElementChild;
     if (!prev?.matches('.step,.steps')) return false;
     let run = prev;
     if (prev.matches('.step')) { run = document.createElement('details'); run.className = 'msg steps'; run.open = prev.open; run.innerHTML = '<summary class="who"></summary>'; prev.replaceWith(run); run.append(prev); }
@@ -117,8 +117,9 @@ const ChatView = (() => {
     const files = (text.match(FILES)?.[1] || '').split('\n').filter(Boolean), words = files.length ? text.replace(FILES, '') : text;
     const el = put(t, 'you', t.youName || 'You', md(words) + (files.length ? `<div class="files">${files.map(f => fileTile(f)).join('')}</div>` : ''));
     if (files.length) fetchTiles(el);
-    return el;
+    el.said = text.trim(); return el;
   }
+  const same = (t, text) => [...t.log.querySelectorAll(':scope>.you')].filter(e => e.said === text.trim()).length;
   function action(t, id, name, input) {
     if (name === 'AskUserQuestion') return t.uses.set(id, put(t, 'act', 'Claude asked you', (input.questions || []).map(q => esc(q.question)).join('<br>')));
     if (Agents.isAgent(name)) return t.uses.set(id, Agents.started(t, id, name, input));
@@ -163,14 +164,17 @@ const ChatView = (() => {
   function load(t, data) {
     const back = t.newest.on() ? null : t.log.scrollHeight - t.log.scrollTop; /* reading back: stay on the same messages */
     const opened = [...t.uses].filter(([, el]) => el.matches('.step[open]')).map(([id]) => id), runs = [...t.uses].filter(([, el]) => el.parentElement?.matches('.steps[open]')).map(([id]) => id);
-    t.log.innerHTML = '';
-    /* a mirror says so above the transcript, since the note below is replaced with every catch-up */
-    if (t.mirror) t.log.insertAdjacentHTML('beforeend', '<div class="msg note">Live in another window. This copy is read-only and catches up whenever this window is in front.</div>'); t.uses.clear(); t.stream = null; t.raw = '';
+    const ran = (t.ranHere || []).map(r => t.log.querySelector(`[data-shell="${r.n}"]`)).filter(Boolean); /* commands you ran here that Claude has not been told about yet */
+    const typing = t.mirror && t.stream, raw = t.raw; /* a reply still being written in the other window stays on screen */
+    t.log.innerHTML = ''; t.uses.clear(); t.stream = null; t.raw = '';
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
     for (const r of data.items) take(t, r);
     for (const id of opened) t.uses.get(id)?.setAttribute('open', '');
     for (const id of runs) t.uses.get(id)?.closest('.steps')?.setAttribute('open', '');
     if (!data.items.length) note(t, 'No messages yet.');
+    t.log.append(...ran);
+    t.sent = (t.sent || []).filter(s => same(t, s.text) <= s.before && Date.now() - s.at < 600000); for (const s of t.sent) you(t, s.text); /* passed to the other window, not in the saved chat yet */
+    if (typing && ![...t.log.querySelectorAll('.msg.claude .body')].pop()?.textContent.startsWith(typing.querySelector('.body').textContent)) { t.log.append(typing); t.stream = typing; t.raw = raw; }
     Agents.ask(t);
     if (back === null) t.newest.jump(); else t.log.scrollTop = t.log.scrollHeight - back;
   }
@@ -242,19 +246,32 @@ const ChatView = (() => {
   }
   /* the other side of that: a read-only copy draws the reply being written elsewhere */
   function peeked(t, d) {
-    if (d.status) { if (!t.log.querySelector('.working')) put(t, 'note working', '', ''); status(t, d.status); } else t.log.querySelector('.working')?.remove();
-    if (d.text) { if (!t.stream) { t.stream = put(t, 'claude typing', 'Claude', ''); t.raw = ''; } if (t.raw !== d.text) { t.raw = d.text; type(t); } settle(t); }
-    else if (t.stream) { t.stream.remove(); t.stream = null; t.raw = ''; }
+    status(t, d.status || ''); t.el.querySelector('[data-stop]').hidden = !d.status && !t.busy;
+    if (d.text) { if (!t.stream) { t.stream = put(t, 'claude typing', 'Claude', ''); t.raw = ''; } if (t.raw !== d.text) { t.raw = d.text; type(t); } }
+    else if (t.stream) { t.stream = null; t.raw = ''; host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); } /* finished: it stays until the saved chat, which has it now, takes its place */
+    /* a yes-or-no request there can be answered here too */
+    const a = d.asks?.[0];
+    if (t.asked && (t.asked.id !== a?.request || !t.asked.el.isConnected)) { t.asked.el.remove(); t.asked = null; }
+    if (a && !t.asked) {
+      const can = a.quick && !a.cut, el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `<p><b>${esc(a.quick ? 'Claude wants to ' + (/^Run:/.test(a.text) ? 'run a command.' : `use ${a.text.split(':')[0]}.`) : a.text + '.')}</b></p>${a.quick ? `<pre class="what">${esc(a.full)}</pre>` : ''}${can ? '<div class="row2"><button class="primary" data-there="allow">Allow</button><button class="plain" data-there="deny">Deny</button></div>' : '<p class="soft">Answer it in the window running this chat.</p>'}`);
+      t.asked = { id: a.request, el };
+      el.addEventListener('click', e => { const v = e.target.closest('[data-there]')?.dataset.there; if (!v) return; el.querySelectorAll('button').forEach(b => { b.disabled = true; }); host({ op: 'decide', tab: a.tab, request: a.request, v }); });
+    }
   }
   /* what Claude is doing this second, with how long this turn has taken */
   function status(t, text) {
     const fresh = t.status !== text; t.status = text;
-    const el = t.log.querySelector('.working .body'); if (!el) return;
-    const secs = t.lastSent && !t.mirror ? Math.round((Date.now() - t.lastSent) / 1000) : 0;
-    el.textContent = `${text}…${secs < 3 ? '' : secs < 60 ? ` ${secs}s` : ` ${Math.floor(secs / 60)}m ${secs % 60}s`}`;
+    if (fresh) t.settling ||= setTimeout(() => { t.settling = 0; t.shown = t.status; tell(t); }, 300);
     if (fresh && t.busy) share(t, t.stream ? t.raw : '', text);
   }
-  setInterval(() => { const t = App.tab(App.active()); if (t?.busy && t.kind === 'chat') status(t, t.status || 'Working'); }, 1000);
+  /* the words sit in their own line above the message box, never in the chat, and only change once something has lasted 0.3 seconds: the chat never moves for them */
+  function tell(t) {
+    const el = t.el.querySelector('.working'); if (!el) return;
+    el.classList.toggle('on', !!t.shown); if (!t.shown) return; /* the old words fade out with it */
+    const secs = t.lastSent && !t.mirror ? Math.round((Date.now() - t.lastSent) / 1000) : 0;
+    const html = `<span>${esc(t.shown)}…<i aria-hidden="true">${secs < 3 ? '' : secs < 60 ? ` ${secs}s` : ` ${Math.floor(secs / 60)}m ${secs % 60}s`}</i></span>`; if (el.was !== html) { el.was = html; el.innerHTML = html; }
+  }
+  setInterval(() => { const t = App.tab(App.active()); if (t?.busy && t.kind === 'chat') tell(t); }, 1000);
   function live(t, m) {
     if (Agents.live(t, m)) return; /* helpers Claude starts have their own boxes */
     /* the model Claude Code actually started with, for the button in the corner */
@@ -410,7 +427,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <button class="icon" data-tool="pinside" aria-label="Pin">${ICON.pin}</button><button class="icon" data-tool="iterm" title="Open in iTerm" aria-label="Open in iTerm">${ICON.term}</button><button class="icon" data-hmenu title="More" aria-label="More">${ICON.more}</button></div>
 <div class="hmenu" hidden><button data-tool="pin">Add to desktop</button><button data-tool="ran">Commands</button><button data-tool="switch">Terminal view</button><button data-tool="fork">Fork chat</button><button data-tool="close">Close chat</button><button data-tool="colours">Settings</button></div>
 <div class="clog" tabindex="0"></div>
-<div class="cfoot"><div class="agents" aria-label="Agents" hidden></div><div class="slash" hidden></div><div class="pop" hidden></div>
+<div class="cfoot"><div class="working" role="status"></div><div class="agents" aria-label="Agents" hidden></div><div class="slash" hidden></div><div class="pop" hidden></div>
 <div class="composer"><div class="cbar"><div class="seg" role="group" aria-label="How much Claude asks first">${MODES.map(([v, n, help]) => `<button type="button" data-perm="${v}" title="${help}">${n}</button>`).join('')}</div><div class="usage"></div></div>
 <div class="files" hidden></div><div class="blind small" role="status" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
 <div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
@@ -427,20 +444,15 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     t.addFiles = list => { t.files = [...new Set([...t.files, ...list])].slice(0, 20); paintTray(); t.box.focus(); };
     tray.addEventListener('click', e => { const b = e.target.closest('[data-drop]'); if (b) { t.files = t.files.filter(f => f !== b.dataset.drop); paintTray(); t.box.focus(); } });
     /* a copied file or screenshot: the Mac side looks at the clipboard, because a page is never told where a file is */
-    t.box.addEventListener('paste', e => { if (t.mirror || ![...(e.clipboardData?.types || [])].includes('Files')) return; e.preventDefault(); host({ op: 'pasted' }); });
-    /* a mirror is a chat running in another window: it shows the transcript and catches up, but you type there */
-    if (t.mirror) {
-      t.box.readOnly = true; t.box.placeholder = 'This chat is running in another window. Type there; this copy catches up when you come back.';
-      t.el.querySelector('.send').disabled = true;
-      t.el.querySelectorAll('[data-perm],[data-menu]').forEach(b => b.disabled = true);
-    }
+    t.box.addEventListener('paste', e => { if (![...(e.clipboardData?.types || [])].includes('Files')) return; e.preventDefault(); host({ op: 'pasted' }); });
     /* clicking the chat puts the cursor in the box, unless you were selecting or copying something */
     t.log.addEventListener('click', e => { if (e.target.closest('a,button,pre,.give')) return; if (getSelection().isCollapsed) t.box.focus(); });
     t.el.querySelector('.ctitle').textContent = t.title; t.el.querySelector('.cfolder').textContent = t.folder;
     const list = t.el.querySelector('.slash'), hint = t.el.querySelector('.bhint'); let pick = 0, found = [];
     const show = () => { list.hidden = !found.length; list.innerHTML = found.map(([n, d], i) => `<button type="button" data-cmdname="${esc(n)}" aria-selected="${i === pick}"><b>/${esc(n)}</b><span class="soft small clip">${esc(d)}</span></button>`).join(''); list.children[pick]?.scrollIntoView({ block: 'nearest' }); };
     const choose = n => { t.box.value = `/${n} `; found = []; show(); t.box.focus(); };
-    const grow = () => { t.box.style.height = 'auto'; t.box.style.height = Math.min(t.box.scrollHeight, 180) + 'px'; };
+    /* measuring needs the box small for a moment; the space it sits in is held still meanwhile, or the chat above would jump with every key */
+    const grow = () => { const foot = t.el.querySelector('.cfoot'); foot.style.height = foot.offsetHeight + 'px'; t.box.style.height = 'auto'; const h = Math.min(t.box.scrollHeight, 180); t.box.style.height = h + 'px'; foot.style.height = ''; };
     /* what you type is kept as you type, so nothing is lost when the app closes */
     let keepT; const keep = () => { clearTimeout(keepT); if (t.fork) return; /* an unsent fork must not touch the original's draft */ const all = store.get('drafts', {}); if (t.box.value.trim()) all[t.sid] = t.box.value; else delete all[t.sid]; store.set('drafts', all); };
     addEventListener('pagehide', keep);
@@ -506,19 +518,20 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     paint(t);
   }
   /* the little window for a side question */
-  function mountSide(t) { t.uses = new Map(); t.asks = new Map(); t.el.innerHTML = '<div class="clog" tabindex="0"></div>'; t.log = t.el.firstChild; t.newest = stick(t.log); }
+  function mountSide(t) { t.uses = new Map(); t.asks = new Map(); t.el.innerHTML = '<div class="clog" tabindex="0"></div><div class="working" role="status"></div>'; t.log = t.el.firstChild; t.newest = stick(t.log); }
   function busy(t, on) {
-    t.status = ''; if (on) { t.lastSent = Date.now(); t.said = false; } else if (t.busy) share(t, '', '', true);
+    if (on) { t.lastSent = Date.now(); t.said = false; } else if (t.busy) share(t, '', '', true);
     t.busy = on; const stop = t.el.querySelector('[data-stop]'); if (stop) stop.hidden = !on;
-    t.log.querySelector('.working')?.remove();
-    if (on) put(t, 'note working', '', 'Working…');
+    status(t, on ? 'Working' : '');
   }
-  /* keep "working" below whatever has just arrived */
-  const settle = t => { const w = t.log.querySelector('.working'); if (w && w !== t.log.lastElementChild) t.log.append(w); };
+  /* what the message box says when the chat is also running somewhere else */
+  function where(t, place) {
+    t.box.placeholder = place === 'window' ? 'Message Claude. This chat is open in another window too' : place ? 'This chat is running in iTerm or another app' : 'Message Claude.  / for commands, ! to run something yourself';
+  }
   const repaintSetups = t => { const s = t.el.querySelector('[data-set=profile]'); if (s) s.innerHTML = setupOptions(t); };
 
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; settle(t); }, MODES, EFFORTS };
+  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, where, MODES, EFFORTS };
 })();

@@ -248,7 +248,7 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .msg.step{margin-bottom:5px;padding-top:3px;padding-bottom:3px}.msg.step[open]{padding-bottom:8px}.msg.step+.msg:not(.step){margin-top:12px}
 .msg.steps{color:var(--c-act);border-left:3px solid var(--c-act);padding:3px 12px;margin-bottom:5px}.steps+.msg{margin-top:12px}.steps>.step{margin:6px 0 0}.steps[open]{padding-bottom:8px}
 .step>summary,.steps>summary{cursor:pointer;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.step[open]>summary{margin-bottom:4px}.step.bad>summary::before{content:'Did not work: ';color:#ff7a8c}
-.msg.note{color:var(--soft);text-align:center;font-size:.88em}.msg.working{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.4}}
+.msg.note{color:var(--soft);text-align:center;font-size:.88em}.working{flex:none;height:24px;display:flex;justify-content:center;align-items:center;color:var(--soft);font-size:12px;opacity:0;transition:opacity .15s;pointer-events:none}.working.on{opacity:1}.working span{padding:2px 11px;border-radius:999px;background:var(--c-bg);animation:pulse 1.4s ease-in-out infinite}.working i{font-style:normal;font-variant-numeric:tabular-nums}@keyframes pulse{50%{opacity:.4}}
 .msg.ask{border:1.5px solid var(--c-ask);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--c-ask) 8%,#0b0b11)}.msg.ask .who{color:var(--c-ask)}.msg.ask .body{white-space:normal}
 .bang{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--c-ask);color:#14120c;font-style:normal;font-weight:800;margin-right:4px}
 .msg pre{margin:6px 0;font:.92em/1.45 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(0,0,0,.35);border-radius:8px;padding:8px 10px;max-height:320px;overflow:auto}
@@ -259,7 +259,8 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .out summary{color:var(--c-out);cursor:pointer;font-size:.85em}.out pre{color:var(--c-out)}.out.bad summary{color:#ff7a8c}
 .msg.ask fieldset{border:0;padding:0;margin:0 0 10px}.msg.ask legend{font-weight:700;margin-bottom:6px;color:var(--text)}.opt{display:flex;gap:9px;align-items:flex-start;padding:5px 0;cursor:pointer}.opt span{display:flex;flex-direction:column}.msg.ask .field{width:100%;margin-top:4px}
 .msg.ask .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.cfoot{position:relative;flex:none;padding:10px 14px 12px;border-top:1px solid rgba(255,255,255,.08)}
+.cfoot>.working{position:absolute;left:0;right:0;bottom:100%}.chatpane>.clog{padding-bottom:34px}
+.cfoot{position:relative;flex:none;box-sizing:border-box;padding:10px 14px 12px;border-top:1px solid rgba(255,255,255,.08)}
 .row3{display:flex;gap:8px;align-items:flex-end;max-width:880px;margin:0 auto}.row3 textarea{flex:1;resize:none;min-height:38px;max-height:180px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--c-you);font:var(--c-size)/1.5 inherit;font-family:inherit;padding:8px 12px}
 .row3 textarea.bangmode{border-color:var(--c-cmd);color:var(--c-cmd);font-family:"SF Mono",Menlo,monospace}.cfoot .bhint{max-width:880px;margin:0 auto 6px;color:var(--c-cmd)}
 .slash{position:absolute;left:14px;right:14px;bottom:100%;max-width:880px;margin:0 auto;max-height:260px;overflow:auto;background:#1b1a27;border:1px solid var(--line);border-radius:11px;padding:5px;z-index:5}.slash[hidden]{display:none}
@@ -322,7 +323,7 @@ button.agent:hover{background:var(--lift)}button.agent.running{border-color:colo
 @keyframes beat{50%{scale:.6;opacity:.5}}@keyframes rise{from{opacity:0;translate:0 10px;scale:.975}}@keyframes drop{from{opacity:0;translate:0 -6px}}@keyframes lift{from{opacity:0;translate:0 6px}}@keyframes fade{from{opacity:0}}
 dialog[open]{animation:rise .24s cubic-bezier(.2,.9,.3,1)}dialog[open]::backdrop{animation:fade .2s}
 .menu,.hmenu,#qsug,.linkmenu{animation:drop .15s ease-out}.pop,.slash{animation:lift .17s ease-out}.view{animation:fade .18s ease-out}
-.msg.fresh:not(.working){animation:lift .26s cubic-bezier(.2,.9,.3,1)}details[open]>pre{animation:drop .2s ease-out}
+.msg.fresh{animation:lift .26s cubic-bezier(.2,.9,.3,1)}details[open]>pre{animation:drop .2s ease-out}
 .typing .body::after{content:'';display:inline-block;width:7px;height:1em;margin-left:3px;vertical-align:-2px;border-radius:2px;background:var(--accent);animation:pulse 1s ease-in-out infinite}
 .primary,.plain,.icon,.chipbtn{transition:scale .12s,background .15s}.primary:active,.plain:active,.icon:active,.chipbtn:active{scale:.96}
 .files{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-top:8px}.files[hidden]{display:none}.composer .files{margin:2px 0 6px}
@@ -486,14 +487,16 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 
 <dialog id="dlgLook" aria-labelledby="setTitle"><form method="dialog" class="settings">
   <nav class="snav" aria-label="Settings sections"><h2 id="setTitle">Settings</h2>
-    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="dots">Dots</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button><button type="button" data-go="updates">Updates</button>
+    <button type="button" data-go="appearance">Appearance</button><button type="button" data-go="chat">Chat</button><button type="button" data-go="dots">Dots</button><button type="button" data-go="sidebar">Sidebar</button><button type="button" data-go="setups">Setups</button><button type="button" data-go="phone">Phone</button><button type="button" data-go="usage">Usage and cost</button><button type="button" data-go="side">Side chats</button><button type="button" data-go="keys">Shortcuts</button><button type="button" data-go="data">Your data</button><button type="button" data-go="updates">Updates</button>
     <span class="grow"></span><button class="primary" value="done">Done</button></nav>
   <div class="spanels">
     <section data-panel="appearance"><h3>Appearance</h3>
       <fieldset><legend>Accent colour</legend><div class="swatches" id="swatches"></div></fieldset>
       <label>Spacing<select id="sDensity"><option value="cosy">Comfortable</option><option value="compact">Compact</option></select></label>
       <label>Graph motion<input type="range" id="sMotion" min="0" max="1" step="0.25"></label>
-      <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="appr">Approvals</option><option value="grid">Grid</option></select></label></section>
+      <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="appr">Approvals</option><option value="grid">Grid</option></select></label>
+      <label>Open links outside the app with<select id="sBrowser"></select></label>
+      <p class="soft small">Clicking a link in a chat still opens it inside Orrelis. Control-click a link to choose.</p></section>
     <section data-panel="chat"><h3>Chat</h3>
       <div class="seg"><button type="button" data-sub-go="look">Colours and text</button><button type="button" data-sub-go="model">Model and behaviour</button></div>
       <div data-subpanel="look" class="stack"><div id="chatColours"></div><div id="chatSizes" class="two"></div><button type="button" class="plain" id="cReset">Reset colours and text</button></div>
@@ -508,10 +511,19 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
       <fieldset><legend>Boxes to show</legend><div id="sBoxes" class="stack"></div></fieldset>
       <button type="button" class="plain" data-do="order">Reset the order of the boxes</button></section>
     <section data-panel="setups"><h3>Setups</h3><div id="sAccount"></div><p class="soft small">These are the choices in the list at the top of each chat.</p><div id="sSetups"></div><button type="button" class="primary" data-do="add">Add setup…</button></section>
+    <section data-panel="phone"><h3>Connect your phone</h3><p class="soft small">Read your chats, reply and press Allow or Deny from your phone, wherever you are. Your phone talks straight to this Mac over Tailscale, a free app. Nothing is put on the internet.</p>
+      <ol id="pSteps" class="psteps"></ol>
+      <details><summary>How to use it</summary><ul class="soft small">
+        <li><b>Approvals</b> shows your latest chats as boxes, with Allow and Deny on any that are waiting.</li><li>Open the <b>menu</b> at the top left for every chat, New chat and the record of what you approved.</li><li>Tap a chat to read it. <b>Send</b> replies, <b>Stop</b> stops Claude, and <b>+</b> adds photos and files.</li>
+        <li>Keep this Mac <b>awake</b> with Orrelis <b>open</b>. If they are not, messages from your phone are refused rather than sent later.</li></ul></details>
+      <details><summary>If your phone cannot open the page</summary><ul class="soft small">
+        <li>Open Tailscale on your phone and check the switch at the top is <b>on</b>. This is the usual cause.</li><li>Both must be signed in to the <b>same Tailscale account</b>.</li><li>Check this Mac is awake and step 2 above says <b>Running</b>.</li>
+        <li>“Open the full link, with the token” means the link was changed, or your phone forgot it. Scan the code again.</li><li>Forgotten the password? Choose a new one in step 3. You do not need the old one.</li></ul></details>
+      <details><summary>After a restart, and disconnecting</summary><p class="soft small">The page starts again whenever Orrelis opens. To have Orrelis open by itself, add it to your login items.</p><div class="foot2"><button type="button" class="plain" data-phone="login">Open Login Items</button><button type="button" class="plain" data-phone="renew">Disconnect every phone</button></div></details></section>
     <section data-panel="usage"><h3>Usage and cost</h3><div id="sUsage" class="stack"></div></section>
     <section data-panel="side"><h3>Side chats</h3><p class="soft small">Type /btw and a question in any chat. It opens a small window that can see the chat, cannot use tools, and is thrown away when you close it.</p><div id="sSide" class="stack"></div></section>
     <section data-panel="keys"><h3>Shortcuts</h3><dl class="keys">
-      <dt>⌘ K</dt><dd>Search</dd><dt>⌘ ,</dt><dd>Settings</dd><dt>Double-click</dt><dd>Open a chat</dd><dt>Arrows</dt><dd>Move around the graph</dd><dt>Shift and arrows</dt><dd>Jump over chats</dd><dt>/</dt><dd>Claude Code commands</dd><dt>!</dt><dd>Run a command yourself</dd><dt>/btw</dt><dd>Side question</dd><dt>Click a link</dt><dd>Open it on the right</dd><dt>Right-click a link</dt><dd>Open in Safari, or copy it</dd><dt>Escape</dt><dd>Stop Claude, or close a list</dd><dt>⌘ W</dt><dd>Close the chat tab</dd></dl></section>
+      <dt>⌘ K</dt><dd>Search</dd><dt>⌘ ,</dt><dd>Settings</dd><dt>Double-click</dt><dd>Open a chat</dd><dt>Control-click a link</dt><dd>Choose where it opens, or copy it</dd><dt>Arrows</dt><dd>Move around the graph</dd><dt>Shift and arrows</dt><dd>Jump over chats</dd><dt>/</dt><dd>Claude Code commands</dd><dt>!</dt><dd>Run a command yourself</dd><dt>/btw</dt><dd>Side question</dd><dt>Click a link</dt><dd>Open it on the right</dd><dt>Right-click a link</dt><dd>Open in Safari, or copy it</dd><dt>Escape</dt><dd>Stop Claude, or close a list</dd><dt>⌘ W</dt><dd>Close the chat tab</dd></dl></section>
     <section data-panel="updates"><h3>Updates</h3><div id="sUpdate"></div><div id="sAuto" class="stack"></div></section>
     <section data-panel="data"><h3>Your data</h3><p class="soft small">Chats stay where Claude Code keeps them. This app keeps only its own notes: your layout, pins, settings and the list of commands. Nothing is sent anywhere except to the model you are chatting with, and OpenRouter if you switch on its credit bar.</p>
       <p class="soft small" id="sData"></p><button type="button" class="plain" data-do="reveal">Show the app’s data folder</button><button type="button" class="plain" data-do="edit">Edit the setups file</button><h3>Approval record</h3><p class="soft small">The last 60 answers, and which device they came from.</p><div id="sRecord"></div></section>
@@ -549,6 +561,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 <script src="approvals.js"></script>
 <script src="side.js"></script>
 <script src="links.js"></script>
+<script src="phone.js"></script>
 <script src="panels.js"></script>
 </body>
 </html>

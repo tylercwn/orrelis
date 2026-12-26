@@ -8,7 +8,7 @@ page for a Home Assistant dashboard: it needs no token, only the password.
 Reading uses backend/scan.py; sending writes a small file to the app's inbox
 folder, and the Mac app runs the message in a chat that is already open.
 """
-import hashlib, hmac, json, os, re, secrets, shutil, subprocess, sys, threading, time, unicodedata, uuid
+import errno, hashlib, hmac, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -104,11 +104,39 @@ def framers():
     return " ".join(m.group(0) for m in (re.match(r"https?://[\w.-]+(:\d+)?", str(a)) for a in listed) if m) or "'none'"
 
 
+def free_port():
+    """8765, or the next one nothing else on this Mac is using. Only chosen once, so the link stays the same."""
+    for port in range(8765, 8800):
+        with socket.socket() as trial:
+            try:
+                trial.bind(("", port))
+            except OSError:
+                continue
+            return port
+    return 8765
+
+
+def used_by(device, last={"at": 0}):
+    """Remembers which device used the page last, for Settings on the Mac."""
+    if time.time() - last["at"] < 10 and last.get("who") == device:
+        return
+    last.update(at=time.time(), who=device)
+    save(SUPPORT / "phone-used.json", last)
+
+
+def save(path, body):
+    """Write a small private file in one go."""
+    part = path.with_suffix(f".{os.getpid()}.part")
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        json.dump(body, out)
+    os.replace(part, path)
+
+
 def config():
     """The token, port and address, made once and kept (only you can read it)."""
     if CONFIG.exists():
         return json.loads(CONFIG.read_text())
-    made = {"token": secrets.token_urlsafe(24), "port": 8765, "bind": tailscale_ip()}
+    made = {"token": secrets.token_urlsafe(24), "port": free_port(), "bind": tailscale_ip()}
     SUPPORT.mkdir(parents=True, exist_ok=True)
     CONFIG.write_text(json.dumps(made, indent=2))
     CONFIG.chmod(0o600)
@@ -298,6 +326,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8", [("Set-Cookie", cookie), ("Content-Security-Policy", "frame-ancestors 'none'")])
         if not self.allowed():
             return self.refuse()
+        if path == "/api/chats":
+            used_by(self.device().split(" (")[0])
         if path == "/api/record":
             return self.send(200, {"list": record()})
         if path == "/api/chats":
@@ -436,14 +466,19 @@ def watch_self():
 def main():
     global CONFIG_DATA
     CONFIG_DATA = config()
-    if not CONFIG_DATA.get("bind"):
-        CONFIG_DATA["bind"] = tailscale_ip()
+    now = tailscale_ip()
+    if not CONFIG_DATA.get("bind") or (now and now != CONFIG_DATA["bind"] and str(CONFIG_DATA["bind"]).startswith("100.")):  # Tailscale gave this Mac another address
+        CONFIG_DATA["bind"] = now
         CONFIG.write_text(json.dumps(CONFIG_DATA, indent=2))
         CONFIG.chmod(0o600)
     if not CONFIG_DATA["bind"]:
         sys.exit("Tailscale is not on. Start it, then run this again.")
     bind, port = str(CONFIG_DATA["bind"]), int(CONFIG_DATA.get("port") or 8765)
-    server = ThreadingHTTPServer((bind, port), Handler)
+    try:
+        server = ThreadingHTTPServer((bind, port), Handler)
+    except OSError as why:
+        sys.exit("The phone page is already running." if why.errno == errno.EADDRINUSE else f"The phone page could not start: {why.strerror}")
+    save(SUPPORT / "remote-server.json", {"pid": os.getpid()})
     threading.Thread(target=watch_self, daemon=True).start()
     print(f"Orrelis Remote on port {port}", flush=True)
     server.serve_forever()

@@ -145,10 +145,10 @@ const Approvals = (() => {
     const t = App.tab(id); openTab = id; before = was; made = had.includes(id) ? null : marksOf(t);
     watch.observe(t.el.querySelector('.cfoot'));
     const text = note.value.trim();
-    if (text && !t.mirror) { t.box.value = t.box.value.trim() ? t.box.value + '\n' + text : text; note.value = ''; }
+    if (text) { t.box.value = t.box.value.trim() ? t.box.value + '\n' + text : text; note.value = ''; }
     i.tab = id; paint(); App.marks();
     t.box.dispatchEvent(new Event('input')); t.newest.jump();
-    requestAnimationFrame(() => { if (openTab === id && !t.mirror) { t.box.focus(); t.box.setSelectionRange(t.box.value.length, t.box.value.length); } });
+    requestAnimationFrame(() => { if (openTab === id) { t.box.focus(); t.box.setSelectionRange(t.box.value.length, t.box.value.length); } });
   }
   function back() {
     const t = App.tab(openTab), id = openTab; if (!id) return;

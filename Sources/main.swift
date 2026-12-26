@@ -93,6 +93,14 @@ let modes = ["manual", "plan", "auto", "acceptEdits"], efforts = ["low", "medium
 func isWord(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9._\-]{1,80}$"#, options: .regularExpression) != nil }
 func isModel(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9][A-Za-z0-9._/\-\[\]:]{0,150}$"#, options: .regularExpression) != nil }
 func expanded(_ folder: String) -> String { folder == "~" || folder.hasPrefix("~/") ? home + folder.dropFirst() : folder }
+/// Always shown in Finder, even when the folder is an app, which would otherwise start.
+func showFolder(_ path: String) {
+    #if SELFTEST
+    print("OP folder", path)
+    #else
+    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
+    #endif
+}
 func isFolder(_ path: String) -> Bool {
     var directory: ObjCBool = false
     return path.hasPrefix("/") && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
@@ -290,9 +298,27 @@ final class Chat {
 
 // MARK: - a web page beside the chats
 
-func openInSafari(_ url: URL) {
-    guard let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else { NSWorkspace.shared.open(url); return }
-    NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: NSWorkspace.OpenConfiguration())
+/// The browser picked in Settings, by its id. Empty: whichever one the Mac uses.
+var chosenBrowser = ""
+/// Opens a web page outside the app. A browser that has since been removed falls back to the Mac's own choice.
+func openOutside(_ url: URL, with id: String = chosenBrowser) {
+    let app = id.isEmpty ? nil : NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+    #if SELFTEST
+    print("OPENED", app?.lastPathComponent ?? "usual", url.absoluteString); return
+    #else
+    if let app { NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) } else { NSWorkspace.shared.open(url) }
+    #endif
+}
+/// The browsers on this Mac: apps that open both web addresses and web pages. iTerm and WebCatalog's one-website apps say they do, but are no use for a link; test copies sit in cache folders.
+func browsers() -> (list: [[String: String]], usual: String) {
+    let web = URL(string: "https://example.com")!, pages = Set(NSWorkspace.shared.urlsForApplications(toOpen: UTType.html))
+    let name = { (app: URL) in FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "") }
+    var seen = Set<String>(), list: [[String: String]] = []
+    for app in NSWorkspace.shared.urlsForApplications(toOpen: web) where pages.contains(app) && !app.path.contains("/Caches/") {
+        guard let id = Bundle(url: app)?.bundleIdentifier, id != "com.googlecode.iterm2", !id.hasPrefix("com.webcatalog."), seen.insert(id.lowercased()).inserted else { continue }
+        list.append(["id": id, "name": name(app)])
+    }
+    return (list.sorted { ($0["name"] ?? "").localizedCaseInsensitiveCompare($1["name"] ?? "") == .orderedAscending }, NSWorkspace.shared.urlForApplication(toOpen: web).map(name) ?? "")
 }
 func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") }
 
@@ -331,7 +357,7 @@ final class LinkPane: NSView, WKNavigationDelegate, WKUIDelegate {
             return b
         }
         bar = NSStackView(views: [button("chevron.left", "Back", #selector(back)), button("arrow.clockwise", "Reload", #selector(reload)), address,
-                                  button("folder", "Open a mockup or picture", #selector(choose)), button("safari", "Open in Safari", #selector(safari)),
+                                  button("folder", "Open a mockup or picture", #selector(choose)), button("safari", "Open in your browser", #selector(outside)),
                                   button("arrow.left.arrow.right", "Move to the other side", #selector(swap)), button("xmark", "Hide", #selector(shut))])
         bar.spacing = 4
         bar.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 6, right: 8)
@@ -372,7 +398,7 @@ final class LinkPane: NSView, WKNavigationDelegate, WKUIDelegate {
     @objc private func swap() { move() }
     @objc private func back() { web.goBack() }
     @objc private func reload() { if failed != nil, let wanted { open(wanted) } else { web.reload() } }
-    @objc private func safari() { if let url = failed ?? web.url ?? wanted { openInSafari(url) } }
+    @objc private func outside() { if let url = failed ?? web.url ?? wanted { if isWeb(url) { openOutside(url) } else { openOutside(url, with: chosenBrowser.isEmpty ? "com.apple.Safari" : chosenBrowser) } } }
     @objc private func shut() { close() }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -386,7 +412,7 @@ final class LinkPane: NSView, WKNavigationDelegate, WKUIDelegate {
         if response.canShowMIMEType { return decisionHandler(.allow) }
         if response.isForMainFrame {
             failed = response.response.url
-            address.stringValue = "This is a file to download. Press the compass to get it in Safari."
+            address.stringValue = "This is a file to download. Press the compass to get it in your browser."
         }
         decisionHandler(.cancel)
     }
@@ -411,6 +437,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var web: WKWebView!
     var signIn: Process?
     var terminals: [String: Terminal] = [:]
+    var elsewhere: [String: [String: Any]] = [:] // chats other windows are running, and how each is set up
+    var lastRemote: [String: Any] = [:], toldWindows = ""
     var chats: [String: Chat] = [:]
     var ready = false, scanning = false
     var router: [String: Any] = [:]
@@ -446,6 +474,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         menus()
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        if #available(macOS 14.0, *) { config.preferences.inactiveSchedulingPolicy = .none } // a covered window still runs chats for the others and for your phone
         config.userContentController.add(self, name: "cc")
         let screen = DropWeb(frame: .zero, configuration: config)
         watchDrops(screen)
@@ -486,6 +515,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         splash("Reading your chats…")
         refresh(first: true)
         updatePhonePage()
+        keepPhonePageOn()
         startUpdates()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             self?.noticeNewVersion()
@@ -571,7 +601,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
-    func call(_ script: String) { if ready { web.evaluateJavaScript(script) } }
+    func call(_ script: String) {
+        guard ready else { return }
+        #if SELFTEST
+        web.evaluateJavaScript(script) { _, wrong in if let wrong, "\(wrong)".contains("exception") { print("CALL FAILED", script.prefix(200), wrong) } }
+        #else
+        web.evaluateJavaScript(script)
+        #endif
+    }
 
     func openLink(_ url: URL) {
         showPane()
@@ -651,7 +688,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = web.url?.path == page.path
-        if ready { window.makeFirstResponder(web); prices() }
+        if ready { window.makeFirstResponder(web); prices(); call("typeof Links!=='undefined'&&Links.ask()") }
         #if SELFTEST
         if ready, let wide = ProcessInfo.processInfo.environment["CC_WIDE"].flatMap(Double.init) { window.setContentSize(NSSize(width: wide, height: 860)) }
         if ready { selfTest() }
@@ -693,6 +730,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "say": say(tab, m)
         case "pasted": attach(.general)
         case "preview": if let path = m["path"] as? String { preview(path) }
+        case "folder":
+            let path = expanded(m["path"] as? String ?? "")
+            if path.hasPrefix("/"), isFolder(path) { showFolder(path) } else { complain("This folder has moved or been deleted.") }
+        case "relay": relay(m)
+        case "decide": decide(m)
+        case "phone": connectPhone(m["do"] as? String ?? "")
         case "finder": if let path = m["path"] as? String, path.hasPrefix("/") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case "rename":
             if let chat = chats[tab], let sid = m["sid"] as? String { chat.sid = sid } // a fork has its own id once it starts
@@ -735,9 +778,23 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             if let key = m["key"] as? String, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
                                                                           context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 43) { NSApp.sendEvent(event) }
         #endif
-        case "link", "safari":
+        #if SELFTEST
+        case "testclick": // a real control-click, as the mouse would send it
+            let at = NSPoint(x: m["x"] as? Double ?? 0, y: Double(web.bounds.height) - (m["y"] as? Double ?? 0)), spot = web.convert(web.isFlipped ? NSPoint(x: at.x, y: m["y"] as? Double ?? 0) : at, to: nil)
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: kind, location: spot, modifierFlags: m["ctrl"] as? Bool == true ? .control : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) { kind == .leftMouseDown ? web.mouseDown(with: e) : web.mouseUp(with: e) }
+            }
+        #endif
+        case "browsers":
+            chosenBrowser = m["use"] as? String ?? ""
+            let found = browsers()
+            if let data = try? JSONSerialization.data(withJSONObject: found.list), let text = String(data: data, encoding: .utf8) { call("Links.browsers(\(text),\(js(found.usual)))") }
+        case "link", "outside":
+            #if SELFTEST
+            print("OP", op, m["url"] ?? "")
+            #endif
             guard let text = m["url"] as? String, let url = URL(string: text), isWeb(url) || url.scheme == "mailto" else { return call("App.said('That link could not be opened.')") }
-            if !isWeb(url) { NSWorkspace.shared.open(url) } else if op == "safari" { openInSafari(url) } else { openLink(url) }
+            if !isWeb(url) { NSWorkspace.shared.open(url) } else if op == "outside" { openOutside(url) } else { openLink(url) }
         case "copylink":
             if let text = m["url"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); call("App.said('Link copied.')") }
         case "reveal": NSWorkspace.shared.activateFileViewerSelecting([support])
@@ -763,7 +820,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "relaunch": relaunch()
         case "updates": updater.tell()
         case "updateCheck": updater.check()
-        case "updatePage": NSWorkspace.shared.open(Updater.page)
+        case "updatePage": openOutside(Updater.page)
         case "seen":
             // the date on this empty file is when the chat was last looked at, in any window or on the phone
             guard let sid = m["sid"] as? String, isWord(sid), !sid.contains(".") else { return }
@@ -772,7 +829,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             try? Data().write(to: folder.appendingPathComponent(sid))
         case "peek": peek(tab, m["sid"] as? String ?? "")
         case "open": open(tab, m)
-        case "iterm": openInITerm(m)
+        case "iterm":
+            #if SELFTEST
+            print("OP iterm", m["sid"] ?? "", m["cwd"] ?? m["folder"] ?? "")
+            #else
+            openInITerm(m)
+            #endif
         case "save": save(m)
         case "pending": publishApprovals(m)
         case "approved": noteApproval(m)

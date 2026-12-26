@@ -97,7 +97,7 @@ const App = (() => {
     for (const x of tabs.values()) x.el.hidden = x.id !== active;
     if (t) requestAnimationFrame(() => { if (S.view !== 'term' || !tabs.has(t.id)) return; if (term) t.fit.fit(); }); /* never grab the cursor: only opening or clicking a chat focuses its box */
   }
-  const focusBox = t => { if (!t || t.kind !== 'chat' || t.mirror || t.box.readOnly || document.querySelector('dialog[open]')) return; t.box.focus(); };
+  const focusBox = t => { if (!t || t.kind !== 'chat' || t.box.readOnly || document.querySelector('dialog[open]')) return; t.box.focus(); };
   function show(id) { look(); active = id; if (S.view === 'term' || hold) draw(); else setView('term'); requestAnimationFrame(() => focusBox(tabs.get(id))); }
   function tab(info, kind) {
     const id = 't' + (++made) + '-' + Date.now().toString(36);
@@ -121,13 +121,14 @@ const App = (() => {
   }
   /* the chat screen: history is read straight from disk; Claude is only started when you send something */
   function talk(info) {
-    /* a saved chat that another window is running opens here as a mirror: a read-only copy that catches up */
+    /* a saved chat that is running somewhere else opens here as a mirror: it catches up by itself, and what you type goes to the window running it */
     const c = info.sid && !info.fresh && !info.fork ? chatFor(info.sid) : null;
-    const mirror = info.mirror ?? !!(c?.live && !ran.has(info.sid));
+    const mirror = !!c && elsewhere(info.sid);
     const t = tab({ pending: [], proc: false, busy: false, saved: !info.fresh, limit: 300, total: 0, ...defaults(info.profile), ...info, mirror, mode: info.mode || startMode(info.profile, info.model) }, 'chat');
     ChatView.mount(t); draw(); usage(t);
-    const kept = mirror || info.fork ? '' : store.get('drafts', {})[t.sid];
+    const kept = info.fork ? '' : store.get('drafts', {})[t.sid];
     if (info.draft || kept) { t.box.value = info.draft || kept; t.box.dispatchEvent(new Event('input')); }
+    if (mirror) ChatView.where(t, away[t.sid] ? 'window' : 'app');
     if (t.fresh) ChatView.note(t, info.draft ? 'Check the message below, then press Send.' : 'New chat. Type your first message below.');
     else { ChatView.note(t, 'Loading the chat…'); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); }
     requestAnimationFrame(() => focusBox(t));
@@ -142,15 +143,17 @@ const App = (() => {
   const ran = new Set();
   function halt(t) { if (!t.proc) return; host({ op: 'close', tab: t.id }); t.proc = false; t.asks.clear(); ChatView.busy(t, false); Agents.settled(t); marks(); }
   function submit(t, text, accepted, pictures = [], visible = false) {
-    if (t.mirror) return toast('This chat is running in another window. Type there; this copy is only a view.');
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.ranHere = [...(t.ranHere || []), { n, command, output: null }].slice(-4); marks(); t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
-    const c = chatFor(t.sid);
-    if (!t.proc && !t.sure && c?.live && !ran.has(t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
+    if (inWindow(t)) return pass(t, text, accepted, pictures);
+    if (!t.proc && !t.sure && !t.fork && elsewhere(t.sid)) {
+      if ([...tabs.values()].some(x => x !== t && x.sid === t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
+      return ask('This chat is running in iTerm or another app', 'Two places writing to one chat can tangle its history. Stop it there and send again, or carry on here in a copy. The original stays as it is.',
+        [['Carry on in a copy', () => { accepted(); talk({ title: `${t.title} (copy)`, forkName: `${t.title} (copy)`, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, only: t.only, fork: true, saved: true, n: t.n, draft: text }); }]]);
+    }
     if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
     ensure(t); accepted(); ran.add(t.sid);
     t.lastAt = Date.now(); t.quietTold = false;
-    t.log.querySelector('.working')?.remove();
     Agents.cleared(t);
     t.moving = true; ChatView.you(t, text); t.moving = false; ChatView.busy(t, true); t.newest.jump();
     t.since = new Date().toISOString();
@@ -159,7 +162,44 @@ const App = (() => {
     host({ op: 'say', tab: t.id, texts: [...t.pending, text, ...unseen], pictures: visible ? pictures : [], sid: t.sid, title: t.title }); t.pending = []; t.ranHere = (t.ranHere || []).filter(r => r.output === null);
     marks();
   }
-  const interrupt = t => host({ op: 'interrupt', tab: t.id });
+  const interrupt = t => inWindow(t) ? relay(t, { stop: true }) : host({ op: 'interrupt', tab: t.id });
+
+  /* ----- a chat that another window of Orrelis is running ----- */
+  let away = {}; /* chat id: how that window has it set up */
+  const inWindow = t => !t.proc && !t.fork && !!away[t.sid];
+  const elsewhere = sid => !!away[sid] || !!chatFor(sid)?.live && !ran.has(sid);
+  const relays = new Map();
+  /* hands something to the window running the chat, the same way the phone does */
+  function relay(t, what, done = () => {}) { const n = 'r' + (++made); relays.set(n, (ok, why) => { done(ok); if (!ok) toast(why || 'The other window did not answer.'); }); host({ op: 'relay', n, sid: t.sid, ...what }); }
+  function pass(t, text, accepted, pictures) {
+    accepted();
+    const mine = { text, before: ChatView.same(t, text), at: Date.now() }, notes = t.pending; t.pending = [];
+    t.sent = [...(t.sent || []), mine]; ChatView.you(t, text); t.newest.jump(); t.next = 0;
+    relay(t, { text, pics: pictures, before: notes }, ok => {
+      if (ok) return; /* nothing is lost: it goes back in the box */
+      t.sent = t.sent.filter(s => s !== mine); t.pending = [...notes, ...t.pending]; t.box.value = [text, t.box.value].filter(Boolean).join('\n'); t.box.dispatchEvent(new Event('input'));
+      host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit });
+    });
+  }
+  /* setup, model, effort and permissions are changed where the chat runs */
+  const there = (change, patch) => (t, v) => {
+    if (!inWindow(t)) return change(t, v);
+    const p = patch(v); relay(t, { tune: true, ...Object.fromEntries(Object.entries(p).map(([k, x]) => [k, String(x)])) }, ok => { if (ok) Object.assign(t, p); ChatView.paint(t); });
+  };
+  /* copies follow the chat they show, and become ordinary chats again when it is no longer running anywhere else */
+  function follow() {
+    for (const t of tabs.values()) {
+      if (t.kind !== 'chat' || t.fork || !t.saved && !away[t.sid]) continue;
+      const out = !t.proc && elsewhere(t.sid), was = !!t.mirror, set = away[t.sid];
+      if (out !== was) { t.mirror = out; if (out) t.stamp = -1; else { t.sent = []; ChatView.peeked(t, {}); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); } }
+      if (out && set) for (const k of ['profile', 'model', 'effort', 'mode', 'ultracode']) if (set[k] !== undefined) t[k] = set[k];
+      if (out !== was || out && set) { ChatView.where(t, !out ? '' : set ? 'window' : 'app'); ChatView.paint(t); }
+    }
+  }
+  function windows(now) {
+    for (const sid of Object.keys(away)) if (!now[sid]) ran.add(sid); /* that window let go of it: Claude Code's "still open" mark is a leftover */
+    away = now; follow();
+  }
 
   /* a mirror shows the reply being written in the other window, and reloads the saved chat whenever that changes */
   function mirrorTick() {
@@ -187,7 +227,7 @@ const App = (() => {
       for (const t of tabs.values()) {
         if (t.kind !== 'chat' || t.side || !t.sid) continue;
         const c = ChatView.chipOf(t);
-        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, proc: !!t.proc, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), ran: t.ranHere || [] };
       }
       const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: store.get('pinned', []).map(id => id.slice(1)) };
       const text = JSON.stringify(data);
@@ -258,16 +298,6 @@ const App = (() => {
     const mine = [...tabs.values()].find(t => t.sid === c.sid && !t.fork); /* an unsent fork still carries the original's id */
     if (where === 'app') { if (mine) return show(mine.id); return talk({ title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile, only: c.only, n: c.n }); }
     toITerm({ sid: c.sid, cwd: c.cwd, title: c.t, profile }, mine, o.sure);
-  }
-  /* the chat stopped running in the other window, so this copy can take over */
-  function wake(t) {
-    t.mirror = false;
-    if (!t.box) return;
-    t.box.readOnly = false;
-    t.box.placeholder = 'Message Claude.  / for commands, ! to run something yourself';
-    t.el.querySelector('.send').disabled = false;
-    t.el.querySelectorAll('[data-perm],[data-menu]').forEach(b => b.disabled = false);
-    ChatView.note(t, 'The chat is no longer running elsewhere, so you can carry on here.');
   }
   /* close the other place this chat is open, carrying anything typed there to the top of this box */
   function closeOther(t, text, accepted, pictures, visible) {
@@ -444,8 +474,9 @@ const App = (() => {
     }
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
-    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { if (t.mirror && !c.live) wake(t); t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
-    look();
+    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
+    for (const sid of [...ran]) if (!chatFor(sid)?.live && ![...tabs.values()].some(t => t.sid === sid && t.proc)) ran.delete(sid);
+    follow(); look();
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && fronted()) usage(t);
     if (added) rebuild(); else if (changed) sum(ROOT);
@@ -504,10 +535,13 @@ const App = (() => {
   requestAnimationFrame(() => requestAnimationFrame(restoreSession));
 
   return {
-    ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, setSetup, setMode, tune, helper, repaint, usageHtml, costText, info,
+    ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, helper, windows,
+    setSetup: there(setSetup, v => ({ profile: v })), setMode: there(setMode, v => ({ mode: v })), tune: there(tune, v => v),
+    relayed(n, ok, why) { relays.get(n)?.(ok, why); relays.delete(n); },
+    repaint, usageHtml, costText, info,
     /* files dropped or pasted: the Mac side sends where they are */
     dropping(on) { $('#terms').classList.toggle('dropping', on && fronted()); },
-    attach(paths) { const t = tabs.get(active); if (!fronted() || t?.kind !== 'chat' || t.mirror) return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },
+    attach(paths) { const t = tabs.get(active); if (!fronted() || t?.kind !== 'chat') return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },
     pasteText(text) { if (document.activeElement?.matches('textarea,input')) document.execCommand('insertText', false, text); },
     renamed(sid, name) {
       const c = chatFor(sid); if (c) c.t = name;
@@ -546,10 +580,10 @@ const App = (() => {
     resting: () => !askingList().length && !document.querySelector('dialog[open]') && ![...tabs.values()].some(t => t.busy || t.kind !== 'chat' && !t.done || t.kind === 'chat' && Agents.summary(t).some(a => a.state === 'running')),
     restart() { [...tabs.values()].some(t => t.busy) ? ask('Claude is still working', 'Restarting stops it. Your chats are kept.', [['Restart anyway', () => host({ op: 'relaunch' })]]) : host({ op: 'relaunch' }); },
     newVersion() { ask('A new version of Orrelis is installed', 'It starts working when Orrelis reopens. Your chats are kept, but anything Claude is doing right now stops.', [['Reopen now', () => host({ op: 'relaunch' })]]); },
-    remoteSayBySid(sid, text, files = []) {
+    remoteSayBySid(sid, text, files = [], pics = [], before = []) {
       const { code } = this.remoteReady(sid, text); if (code !== 'ok') return code;
-      const t = remoteTab(sid); let taken = false;
-      submit(t, ChatView.withFiles(text, files), () => { taken = true; }, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
+      const t = remoteTab(sid); let taken = false; t.pending.push(...before);
+      submit(t, ChatView.withFiles(text, files), () => { taken = true; }, [...pics, ...files.filter(ChatView.isPicture)], ChatView.canSee(t) === true);
       return taken ? 'ok' : 'elsewhere';
     },
     /* the phone's setup, model and effort buttons: only values this chat's own pop-up offers are accepted */

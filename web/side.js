@@ -16,10 +16,13 @@ function pinToggle(id) {
 }
 /* renames the chat in Claude Code as well, so it has the same name everywhere */
 function renameChat(id) { const c = C[id]; if (c) askName(c.t, name => host({ op: 'rename', sid: c.sid, name })); }
+/* a fresh chat in the same folder, with the setup that project usually starts with */
+function newBeside(id) { const c = C[id]; if (c.x) return toast('This folder has moved or been deleted.'); App.newChat({ folder: c.f, profile: chosen(P[c.pid]?.name || ''), where: 'app' }, true); }
 const goToTab = id => host({ op: 'browsertab', id: C[id].tab || '', page: C[id].page || '' });
 function chatMenu(id, button) {
   const r = button.getBoundingClientRect();
-  popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)]], r.left, r.bottom + 4);
+  popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)],
+    ['New chat in this folder', () => newBeside(id)], ['Open in Finder', () => host({ op: 'folder', path: C[id].cwd })], ['Open in iTerm', () => App.open(id, { where: 'iterm' })]], r.left, r.bottom + 4);
 }
 /* a dot, orange for Claude's Chrome extension and red for Playwright. A click brings that tab to the front; the three-dot menu does the same. */
 function webIcon(c) {
