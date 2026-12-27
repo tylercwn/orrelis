@@ -7,6 +7,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -90,6 +91,18 @@ class PhoneServer(unittest.TestCase):
             self.assertEqual(self.post("/api/answer", json.dumps({"tab": "t", "request": "r", "v": "answer", "answers": answers}))[0], code)
         for file in [*(remote.SUPPORT / "inbox").iterdir(), *(remote.SUPPORT / "decisions").iterdir()]:
             file.unlink()
+
+    def test_side_questions_stay_with_their_chat(self):
+        """Odd ids are refused, each chat lists only its own, and one nobody is working on is not shown as busy."""
+        if remote.LOCK.exists():
+            self.skipTest("the password has its own checks")
+        self.assertEqual(self.post("/api/side", json.dumps({"sid": SID, "id": "../x", "text": "hi"}))[0], 400)
+        self.assertEqual(self.post("/api/side", json.dumps({"sid": SID, "id": "a" * 16, "text": " "}))[0], 400)
+        folder = remote.SUPPORT / "side"
+        folder.mkdir(parents=True, exist_ok=True)
+        for sid, name, saved in [(SID, "a" * 16, time.time()), (SID, "b" * 16, 1), (SID.replace("1", "9"), "c" * 16, 1)]:
+            (folder / f"{sid}.{name}.json").write_text(json.dumps({"id": name, "sid": sid, "at": 5, "saved": saved, "busy": True, "turns": [{"q": "Why?", "a": ""}]}))
+        self.assertEqual({r["id"][0]: r["busy"] for r in remote.sides(SID)}, {"a": True, "b": False})
 
     def test_long_requests_come_whole_when_asked_for(self):
         row = {"tab": "t1", "request": "r1", "sid": SID, "full": "x" * 9000 + "end"}

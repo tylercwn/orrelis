@@ -36,6 +36,8 @@ const Settings = (() => {
     paintModel(); ChatView.paintSettings(); paintDots();
     $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words;
     $('#sBoxes').innerHTML = Object.entries(BOXES).map(([k, n]) => `<label class="tick"><input type="checkbox" data-box="${k}" ${SIDE.off.includes(k) ? '' : 'checked'}><span><b>${n}</b></span></label>`).join('');
+    $('#sPinSync').innerHTML = `<label class="tick"><input type="checkbox" id="pinSync" ${PHONEPINS.sync ? 'checked' : ''}><span><b>Sync pinned chats with my phone</b><span class="soft small">${PHONEPINS.sync ? 'Your phone and this Mac show the same pinned chats. Pin or unpin on either one.' : 'Your phone keeps its own pinned chats. Switch this on and it shows the ones from this Mac.'}</span></span></label>`;
+    $('#sPins').innerHTML = PINS.filter(id => C[id]).map(id => `<div class="srow"><div class="grow"><b class="clip">${esc(C[id].t)}</b><span class="soft small clip">${esc(SIDE.names[C[id].f] || tail(C[id].f))}</span></div><button type="button" class="plain" data-unpin="${esc(id)}">Unpin</button></div>`).join('') || '<p class="soft small">Nothing pinned yet. Press the three dots beside a chat, then Pin chat.</p>';
     $('#sSetups').innerHTML = SETUPS.map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small clip">${esc(s.command.replace(' "$@"', ''))}${storeOf(s) ? ' · keeps its own history' : ''}</span></div><button type="button" class="plain" data-hide="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button></div>`).join('');
     $('#sUsage').innerHTML = tick('usage', 'Show usage bars', 'Plan limits for your Claude subscription, spending for router setups.', p.usage)
       + tick('cost', 'Show what each chat has cost', 'Counted from now on. For your subscription it is what the same work would cost at API prices.', p.cost)
@@ -83,11 +85,12 @@ const Settings = (() => {
   const setDefault = patch => { const all = store.get('defaults', {}); all[editing] = { ...all[editing], ...patch }; store.set('defaults', all); };
   const setPref = (key, value) => { store.set('prefs', { ...prefs(), [key]: value }); App.usageAgain(); };
   dlg.addEventListener('click', e => {
-    const b = e.target.closest('[data-go],[data-sub-go],[data-hide],[data-do]'); if (!b) return;
+    const b = e.target.closest('[data-go],[data-sub-go],[data-hide],[data-do],[data-unpin]'); if (!b) return;
     const d = b.dataset;
     if (d.go) show(d.go);
     else if (['signin', 'signinStop', 'updateCheck', 'updatePage'].includes(d.do)) host({ op: d.do });
     else if (d.do === 'relaunch') { dlg.close(); App.restart(); }
+    else if (d.unpin) { if (isPinned(d.unpin)) pinToggle(d.unpin); paint(); }
     else if (d.subGo) sub(d.subGo);
     else if (d.hide) host({ op: 'hideSetup', id: d.hide, hidden: !setupOf(d.hide).hidden });
     else if (d.do === 'usual') { store.set('profile', editing); paintModel(); drawNav(); }
@@ -105,6 +108,7 @@ const Settings = (() => {
     else if (el.id === 'mMode') store.set('mode', el.value);
     else if (el.id === 'mSend') setPref('send', el.value);
     else if (el.id === 'sBrowser') { setPref('browser', el.value); Links.ask(); }
+    else if (el.id === 'pinSync') { syncPins(el.checked); paint(); $('#pinSync').focus(); }
     else if (el.id === 'sTerm') setPref('termSize', +el.value);
     else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
     else if (el.id === 'sWords') { SIDE.words = +el.value; saveSide(); }

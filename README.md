@@ -38,6 +38,8 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **Approvals tab:** your 10 latest chats as large boxes, each with its title, last message and any waiting **Allow** and **Deny** buttons. Click a box to open that chat in the middle with the others around it; click any other box to go back. Filters show chats that need you, have something new, are working, open or pinned, or belong to one project.
 - **Links your way:** clicking a link in a chat opens it beside the chat. Control-click it to open it in Orrelis, open it in your browser, or copy it. Pick the browser under **Settings > Appearance**.
 - **More views:** a graph of your folders with chats stacked above them, and a grid desktop you arrange yourself. A keyboard-friendly tree opens from the search box.
+- **Your real folders:** Control-click a folder in the graph or the grid to **add, rename, relink or delete** it. A pop-up says what will change on your Mac before you press OK. Chats follow a renamed folder and still open. Claude's own memory for the folder is copied to the new name, and the chat files are left as they are. Deleted folders go to the Bin, and the same menu undoes your last change. Orrelis leaves system folders, hidden folders and folders with something running in them alone. **Relink** is for a folder you renamed or moved yourself: point Orrelis to it and its chats open again.
+- **Jump between tabs** with ⌘1 to ⌘5: Graph, Grid, Approvals, Commands, Chats.
 - **Chats inside the app:** a proper chat screen with streamed replies, tool calls, file edits shown as diffs, and approval buttons. Or switch to Claude Code's own terminal screen, or open the chat in iTerm.
 - **Approvals without the hunt:** anything waiting for you shows in the sidebar; press Enter to approve the request in the chat you are in. A denied request keeps "Try again" and "Run it here".
 - **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
@@ -52,7 +54,7 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **See who is using Chrome:** an orange dot beside a chat means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.
 - **Sign back in to Claude** from Settings, Setups, without a terminal.
 - **Drafts are kept:** unsent text stays in its box when you quit, and the app reopens where you left it.
-- **Several windows** (the button at the top of the sidebar, or the Dock menu), forks, side questions with `/btw`, a websites panel and more.
+- **Several windows** (the button at the top of the sidebar, or the Dock menu), forks, side questions with `/btw` (on the phone too, where each one folds into a box you can go back to; those are kept in the app's settings folder), a websites panel and more.
 
 ## Requirements
 
@@ -74,7 +76,7 @@ Once a night Orrelis asks GitHub whether there is a newer version. It only accep
 
 - If the Mac is asleep or Orrelis is closed at night, it checks a few minutes after the app is next running.
 - The version you had is kept in `updates/previous-version` in the settings folder.
-- After an update macOS may ask again whether Orrelis may use your folders, because the app is not signed with an Apple developer account.
+- Updating from 1.5 or older makes macOS ask once more whether Orrelis may use your folders. From 1.6 every release carries the same signature, so macOS can keep the access you gave.
 
 If you would rather not trust a download, build it yourself:
 
@@ -158,6 +160,9 @@ The page starts again whenever Orrelis opens. Add Orrelis to your login items (t
 - **+** adds photos and files (up to 10, 50 MB each). They are moved into that chat's folder on the Mac and never replace a file: a second `notes.txt` becomes `notes 2.txt`.
 - Helper agents show as small boxes above the text box. Tap one to read what it is doing, or to stop it.
 - Once installed, the page updates itself when a new version of Orrelis opens.
+- The phone's menu has **Recent**, **Pinned** and **All chats**, and each one folds away. Pinned chats are grouped by folder: press and hold a folder to move it up or down. The **cog** at the bottom right chooses what the menu shows, the text size, what Return does and which page opens first.
+- **Pinned chats** are the same on the Mac and the phone. To keep them separate, switch that off in Settings, Pinned chats on the Mac.
+- Every request starts with a **summary**: what it is for, then what to check, such as deleting files, sending data or leaving the chat's folder. It looks for known signs and can miss things, so the full request is always below it.
 - What it cannot do: answer a macOS permission dialog, or work while the Mac is asleep.
 - A chat that goes quiet while working is listed as **quiet on the Mac**, since it may be waiting for a permission answer at the keyboard.
 - The server writes requests to no log; the token is never printed.
@@ -188,9 +193,9 @@ While a chat is waiting for you, Orrelis writes `approvals.json` to its settings
 - `Sources/`: the Mac app in Swift (window, terminals, iTerm, saved files). No dependencies.
 - `web/`: the interface, plain HTML, CSS and JavaScript in a WebView that cannot reach the internet. Includes [xterm.js](https://xtermjs.org) (MIT, see `web/vendor/LICENSE-xterm.txt`).
 - `backend/`: Python scripts that read chats and usage, using only the standard library.
-- `tools/`: `icon.swift` draws the icon; `release.sh` builds, signs and publishes a version. A fork needs its own key (`swift tools/sign.swift key`) and address in `Sources/updates.swift`.
+- `tools/`: `icon.swift` draws the icon; `release.sh` builds, signs and publishes a version. `identity.sh` makes a lasting signature for the app, kept outside the repo. Without one, the app still builds, but macOS asks for access again after each build. A fork needs its own key (`swift tools/sign.swift key`) and address in `Sources/updates.swift`.
 
-Checks: `python3 tests/test_scan.py`, `python3 tests/test_info.py` and `python3 tests/test_remote.py`.
+Checks: `python3 tests/test_scan.py`, `python3 tests/test_info.py`, `python3 tests/test_remote.py` and `node tests/test_explain.js`.
 
 ## Licence
 

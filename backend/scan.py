@@ -240,6 +240,30 @@ def looked_at():
     return {f.name: f.stat().st_mtime for f in SEEN.iterdir()}
 
 
+def shown_path(path):
+    return "~" + path[len(HOME):] if path == HOME or path.startswith(HOME + "/") else path
+
+
+def within(path, top):
+    return path == top or path.startswith(top + "/")
+
+
+def folder_log():
+    """Folders you renamed, moved or relinked in the app, oldest first, and folders you added."""
+    log = load(APP / "folders.json", {})
+    log = log if isinstance(log, dict) else {}
+    moves = [m for m in log.get("moves") or [] if isinstance(m, dict) and m.get("from") and m.get("to")]
+    return moves, [f for f in log.get("added") or [] if isinstance(f, str) and f.startswith("/")]
+
+
+def follow(cwd, born, moves):
+    """Where a chat's folder is now. A chat that began after a change is left where it began: the old name may be in use again."""
+    for move in moves:
+        if not move.get("undone") and move.get("since", 0) <= born < move.get("at", 0) and within(cwd, move["from"]):
+            cwd = move["to"] + cwd[len(move["from"]):]
+    return cwd
+
+
 def scan():
     """All chats grouped into projects, newest first."""
     CMDS.mkdir(parents=True, exist_ok=True)
@@ -263,6 +287,7 @@ def scan():
     save(APP / "cache.json", {"version": CACHE_VERSION, "files": files})
 
     now, live, groups, seen = datetime.now(timezone.utc), live_now(), {}, looked_at()
+    moves, added = folder_log()
     for path, only in mains:
         state = files.get(str(path))
         if not state:
@@ -273,8 +298,9 @@ def scan():
             if sid not in live or not cwd:
                 continue
             title = title or state["first"] or "New chat"
-        shown = "~" + cwd[len(HOME):] if cwd == HOME or cwd.startswith(HOME + "/") else cwd
-        rule = next((r for r in rules if r[0] in cwd), None)
+        began, stamp = cwd, state["born"] or state["last"]
+        cwd = follow(cwd, datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() if stamp else time.time(), moves)
+        rule = next((r for r in rules if r[0] in cwd), None) or next((r for r in rules if r[0] in began), None)
         key = (rule[2], rule[1]) if rule else ("Other", Path(cwd).name.strip() or "Home")
         browsing = bool(state["webat"]) and days_since(state["webat"], now) < BROWSER_DAYS
         said = datetime.fromisoformat(state["said"].replace("Z", "+00:00")).timestamp() if state.get("said") else 0
@@ -282,7 +308,7 @@ def scan():
             "said": said, "new": int(live.get(sid) != "busy" and said > max(seen["start"], seen.get(sid, 0))),
             "t": redact(title.strip())[:140], "d": days_since(state["last"], now), "n": state["count"],
             "m": max(state["models"], key=state["models"].get) if state["models"] else "",
-            "f": shown, "cwd": cwd, "x": 0 if Path(cwd).is_dir() else 1,
+            "f": shown_path(cwd), "cwd": cwd, "x": 0 if Path(cwd).is_dir() else 1,
             "born": days_since(state["born"] or state["last"], now), "days": max(1, len(state["days"])), "asks": state["asks"],
             "does": state["does"], "end": "approval" if state["pending"] else state["end"],
             "k": sid, "sid": sid, "live": live.get(sid, ""), "only": only,
@@ -290,7 +316,9 @@ def scan():
         })
     projects = [{"g": g, "p": p, "total": len(c), "chats": sorted(c, key=lambda r: r["d"])} for (g, p), c in groups.items()]
     projects.sort(key=lambda p: p["chats"][0]["d"])
-    return {"projects": projects}
+    return {"projects": projects, "folders": {
+        "moves": [{"from": m["from"], "to": m["to"], "f": shown_path(m["from"]), "t": shown_path(m["to"])} for m in moves],
+        "added": [{"f": shown_path(f), "x": 0 if Path(f).is_dir() else 1} for f in added]}}
 
 
 def commands(sid=None, query=""):
@@ -337,7 +365,7 @@ def history(sid, limit=300):
                 continue
             if record.get("type") not in ("user", "assistant") or record.get("isSidechain"):
                 continue
-            items.append({"type": record["type"], "content": (record.get("message") or {}).get("content"),
+            items.append({"type": record["type"], "ts": record.get("timestamp"), "content": (record.get("message") or {}).get("content"),
                           "isMeta": bool(record.get("isMeta")), "isCompactSummary": bool(record.get("isCompactSummary"))})
     return {"items": [clipped(i) for i in items[-limit:]], "earlier": max(0, len(items) - limit)}
 

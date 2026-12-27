@@ -438,9 +438,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var signIn: Process?
     var terminals: [String: Terminal] = [:]
     var elsewhere: [String: [String: Any]] = [:] // chats other windows are running, and how each is set up
-    var lastRemote: [String: Any] = [:], toldWindows = "", pins: [String]?
+    var lastRemote: [String: Any] = [:], toldWindows = "", pins: [String]?, phonePins: String?
     var chats: [String: Chat] = [:]
     var ready = false, scanning = false
+    var scanAgain = false
     var router: [String: Any] = [:]
     let split = NSSplitView()
     var pane: LinkPane?
@@ -544,11 +545,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             DispatchQueue.main.async {
                 self.scanning = false
                 if let found { self.router = found }
+                if self.scanAgain, !first { self.scanAgain = false; return self.refresh(first: false) } // a folder changed while this was being read
                 guard let projects = parsed?["projects"] else {
                     if first { self.splash("The chats could not be read.<br><br><small>\(result.err.replacingOccurrences(of: "<", with: "&lt;"))</small>") }
                     return
                 }
-                if first { self.load(projects) } else { self.call("App.update(\(js(projects)))") }
+                let folders = parsed?["folders"] ?? [String: Any]()
+                if first { self.load(projects, folders) } else { self.call("App.update(\(js(projects)),\(js(folders)))") }
             }
         }
     }
@@ -587,11 +590,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     func shown(_ list: [[String: Any]]) -> [[String: Any]] { list.map { var p = $0; p["command"] = redact(p["command"] as? String ?? ""); return p } }
 
-    func load(_ projects: Any) {
+    func load(_ projects: Any, _ folders: Any) {
         let profiles = shown(setups())
         var saved = readJSON(stateFile) as? [String: Any] ?? [:]
         saved["pinned"] = sharedPins()
-        let start = "window.CC_DATA=\(js(projects));window.CC_PROFILES=\(js(profiles));window.CC_ROUTER=\(js(router));window.CC_STATE=\(js(saved));"
+        let phone = readJSON("phone-pins.json") as? [String: Any] ?? [:]
+        notePhonePins(phone)
+        saved["phonePins"] = phone
+        let start = "window.CC_DATA=\(js(projects));window.CC_FOLDERS=\(js(folders));window.CC_PROFILES=\(js(profiles));window.CC_ROUTER=\(js(router));window.CC_STATE=\(js(saved));"
         #if SELFTEST
         let extra = "window.CC_ERRORS=[];addEventListener('error',e=>CC_ERRORS.push(e.message));addEventListener('securitypolicyviolation',e=>CC_ERRORS.push('blocked '+e.violatedDirective));"
         #else
@@ -735,6 +741,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "folder":
             let path = expanded(m["path"] as? String ?? "")
             if path.hasPrefix("/"), isFolder(path) { showFolder(path) } else { complain("This folder has moved or been deleted.") }
+        case "folderlook": lookFolder(m)
+        case "folderpick": pickFolder(m)
+        case "folderdo": changeFolder(m)
+        case "aside": keepAside(m)
         case "relay": relay(m)
         case "decide": decide(m)
         case "phone": connectPhone(m["do"] as? String ?? "")
@@ -1065,6 +1075,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         guard let key = m["key"] as? String, let text = m["value"] as? String, text.utf8.count < 2_000_000,
               let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) else { return }
         if key == "pinned", let list = value as? [String] { sharePins(list) }
+        if key == "phonePins", let now = value as? [String: Any] { sharePhonePins(now) }
         var state = readJSON(stateFile) as? [String: Any] ?? [:]
         state[key] = value
         let file = support.appendingPathComponent(stateFile), backup = support.appendingPathComponent(stateFile + ".bak")
@@ -1138,6 +1149,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         menu("Orrelis", [("Settings…", #selector(openSettings), ","), ("Check for Updates…", #selector(checkUpdates), ""), ("-", nil, ""), ("Hide Orrelis", #selector(NSApplication.hide(_:)), "h"), ("-", nil, ""), ("Quit Orrelis", #selector(NSApplication.terminate(_:)), "q")])
         menu("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("-", nil, ""), ("Cut", #selector(NSText.cut(_:)), "x"),
                       ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        menu("View", ["Graph", "Grid", "Approvals", "Commands", "Chats"].enumerated().map { ($1, #selector(showTab(_:)), String($0 + 1)) })
+        for (i, item) in (bar.items.last?.submenu?.items ?? []).enumerated() { item.tag = i + 1; item.target = self }
         menu("Window", [("Close Chat Tab", #selector(closeTab), "w"), ("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
         NSApp.mainMenu = bar
     }

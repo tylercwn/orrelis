@@ -52,6 +52,19 @@ class Redaction(unittest.TestCase):
             self.assertEqual(scan.redact(command), command)
 
 
+class Following(unittest.TestCase):
+    """Chats show in the folder's new place; ones begun after a change stay where they began."""
+
+    def test_follow(self):
+        a, b, c = "/u/A", "/u/B", "/u/C"
+        moves = [{"from": a, "to": b, "at": 10}, {"from": b, "to": c, "at": 20}]
+        self.assertEqual(scan.follow("/u/A/in", 5, moves), "/u/C/in")
+        self.assertEqual(scan.follow("/u/AB", 5, moves), "/u/AB")
+        self.assertEqual(scan.follow(a, 15, moves), a)  # a new folder that took the old name
+        undone = [{"from": a, "to": b, "at": 10, "undone": True}, {"from": b, "to": a, "at": 20, "since": 10}]
+        self.assertEqual([scan.follow(a, 5, undone), scan.follow(b, 15, undone), scan.follow(b, 5, undone)], [a, a, b])
+
+
 class Reading(unittest.TestCase):
     """A chat file is read once, then only its new lines."""
 

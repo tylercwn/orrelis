@@ -19,6 +19,7 @@ extension Controller {
     func lookAtWindows() {
         guard ready else { return }
         if let now = readJSON("pinned.json") as? [String], let had = pins, now != had { pins = now; call("App.pins(\(js(now)))") }
+        if let now = readJSON("phone-pins.json") as? [String: Any], let had = phonePins, js(now.sorted { $0.key < $1.key }.map { [$0.key, $0.value] }) != had { notePhonePins(now); call("App.phonePins(\(js(now)))") }
         var found: [String: [String: Any]] = [:]
         for window in otherWindows() { for (sid, chat) in window where chat["proc"] as? Bool == true { found[sid] = chat } }
         elsewhere = found
@@ -50,6 +51,13 @@ extension Controller {
     func sharePins(_ list: [String]) {
         pins = list
         try? Data(js(list).utf8).write(to: support.appendingPathComponent("pinned.json"), options: .atomic)
+    }
+
+    /// Whether the phone shows these same pins, and its own list for when it does not. Shared by every window.
+    func notePhonePins(_ now: [String: Any]) { phonePins = js(now.sorted { $0.key < $1.key }.map { [$0.key, $0.value] }) }
+    func sharePhonePins(_ now: [String: Any]) {
+        notePhonePins(now)
+        try? Data(js(now).utf8).write(to: support.appendingPathComponent("phone-pins.json"), options: .atomic)
     }
 
     /// Gives a message, a Stop or a changed setting to the window running the chat, by the same route a phone uses, and reports back how it went.

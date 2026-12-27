@@ -45,7 +45,9 @@ final class Phone: NSObject, URLSessionWebSocketDelegate {
             let tag = "orrelis-" + String(key.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)).suffix(40)
             sent[key] = tag
             let id = Data(key.utf8).base64EncodedString()
-            call(["title": row["title"] as? String ?? "Claude is waiting", "message": row["text"] as? String ?? "Approval needed",
+            let why = row["why"] as? [String: Any], notes = (why?["notes"] as? [[String: Any]] ?? []).filter { $0["warn"] as? Bool == true }.compactMap { $0["text"] as? String }
+            let message = ([why?["says"] as? String].compactMap { $0 } + notes.map { "• " + $0 } + [row["text"] as? String ?? "Approval needed"]).joined(separator: "\n")
+            call(["title": row["title"] as? String ?? "Claude is waiting", "message": message,
                   "data": ["tag": tag, "group": "orrelis", "push": ["interruption-level": "time-sensitive"],
                            "actions": [["action": "ORRELIS_ALLOW_" + id, "title": "Allow", "authenticationRequired": true], // the phone has to be unlocked first
                                        ["action": "ORRELIS_DENY_" + id, "title": "Deny", "destructive": true]]]])

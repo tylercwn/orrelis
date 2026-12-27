@@ -10,6 +10,7 @@ version="$(sed -n 's/^version=//p' build.sh)" zip="dist/Orrelis-$(sed -n 's/^ver
 export GH_TOKEN="$(gh auth token --user tylercwn)"
 if gh release view "v$version" --repo tylercwn/orrelis >/dev/null 2>&1; then echo "Version $version is already out. Raise it in build.sh."; exit 1; fi
 ./build.sh
+codesign -d -r- dist/Orrelis.app 2>&1 | grep -q "certificate leaf" || { echo "Not signed with the lasting identity, so macOS would ask everyone for access again. See tools/identity.sh."; exit 1; }
 ditto -c -k --keepParent dist/Orrelis.app "$zip"
 swift tools/sign.swift "$zip"
 grep -qF "\"$(swift tools/sign.swift key)\"" Sources/updates.swift || { echo "The signing key does not match the one in the app."; exit 1; }

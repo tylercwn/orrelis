@@ -177,6 +177,22 @@ def history(sid, limit=200):
     return json.loads(out.stdout or "{}")
 
 
+def side(name):
+    """One side question (/btw), as the Mac app saved it. If the app went quiet, it is no longer working on it."""
+    row = read("side/" + name, {})
+    if not isinstance(row, dict) or not isinstance(row.get("turns"), list) or not row["turns"]:
+        return None
+    return {**row, "busy": bool(row.get("busy")) and time.time() - row.get("saved", 0) < 30}
+
+
+def sides(sid):
+    """The side questions asked in a chat, oldest first, as the small boxes under your messages."""
+    was = read("remote-state.json", {}).get("chats", {}).get(sid, {}).get("was") or []  # its earlier ids, if it was carried on as a copy
+    rows = [side(f.name) for s in {sid, *was} for f in (SUPPORT / "side").glob(f"{s}.*.json")]
+    return sorted(({"id": r["id"], "at": r["at"], "q": r["turns"][0]["q"], "n": len(r["turns"]), "busy": r["busy"],
+                    "last": next((t["a"] for t in reversed(r["turns"]) if t.get("a")), "")[:160]} for r in rows if r), key=lambda r: r["at"])
+
+
 def tails(sids):
     """The last words of several chats at once, for the boxes on the Approvals page."""
     env = dict(os.environ, CC_HOME=str(SUPPORT / "remote-cache"))
@@ -219,7 +235,7 @@ def now_in(sid):
     moved = next((k for k, c in chats.items() if sid in (c.get("was") or [])), "") if sid not in chats else ""
     file = SUPPORT / "live" / (sid + ".json")
     live = read("live/" + sid + ".json", {}) if file.exists() and time.time() - file.stat().st_mtime < 60 else {}
-    return {"text": live.get("text", ""), "status": live.get("status", ""), "stamp": chat_stamp(sid), "chat": chats.get(sid), "moved": moved,
+    return {"text": live.get("text", ""), "status": live.get("status", ""), "stamp": chat_stamp(sid), "chat": chats.get(sid), "moved": moved, "sides": sides(sid),
             "approvals": [short(a) for a in waiting() if a.get("sid") == sid]}
 
 
@@ -343,7 +359,12 @@ class Handler(BaseHTTPRequestHandler):
             sid = re.sub(r"[^0-9a-fA-F-]", "", params.get("sid", ""))
             if not sid:
                 return self.send(400, {"error": "sid"})
-            return self.send(200, history(sid, min(int(params.get("limit", "200") or 200), 500)))
+            return self.send(200, {**history(sid, min(int(params.get("limit", "200") or 200), 500)), "sides": sides(sid)})
+        if path == "/api/side":
+            name = params.get("id", "")
+            found = next((SUPPORT / "side").glob(f"*.{name}.json"), None) if re.fullmatch(r"[0-9a-f]{16}", name) else None
+            row = side(found.name) if found else None
+            return self.send(200, row) if row else self.send(404, {"error": "side"})
         if path == "/api/tails":
             sids = [s for s in params.get("sids", "").split(",") if re.fullmatch(r"[0-9a-fA-F][0-9a-fA-F-]{7,63}", s)][:40]
             return self.send(200, {"tails": tails(sids)}) if sids else self.send(400, {"error": "sids"})
@@ -446,6 +467,12 @@ class Handler(BaseHTTPRequestHandler):
             if not sid or not patch:
                 return self.send(400, {"error": "empty"})
             return self.send(200, {"id": put("inbox", {"tune": True, "sid": sid, **patch, "at": time.time()})})
+        if self.path == "/api/side":
+            sid, text = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", ""))), str(body.get("text", ""))[:8000].strip()
+            halt = body.get("halt") is True
+            if not sid or not re.fullmatch(r"[0-9a-f]{16}", str(body.get("id", ""))) or not (text or halt):
+                return self.send(400, {"error": "side"})
+            return self.send(200, {"id": put("inbox", {"side": body["id"], "sid": sid, "text": text, "halt": halt, "at": time.time()})})
         if self.path == "/api/pin":
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             if not sid or not isinstance(body.get("on"), bool):

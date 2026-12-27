@@ -358,7 +358,7 @@ extension Controller {
             // left over from when the app was closed: never act on it later by surprise
             if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 18 { // the phone gives up after 20 seconds, so never send later than that
                 answer(false, "The Mac app was closed, so this was not sent."); continue }
-            let quiet = ["tune", "open", "stop", "now", "pin"].contains { m[$0] as? Bool == true }
+            let quiet = ["tune", "open", "stop", "now", "pin", "halt"].contains { m[$0] as? Bool == true }
             let files = (m["files"] as? [String] ?? []).filter { isWord($0) && !$0.contains(".") }
             guard !text.isEmpty || !files.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
@@ -379,7 +379,6 @@ extension Controller {
             let why = ["closed": "The Mac could not find that chat.",
                        "moved": "That chat's folder has moved or been deleted, so it can only be read.",
                        "terminal": "That chat is open in the terminal view on the Mac. Switch it to the chat view there.",
-                       "btw": "Side questions only work on the Mac.",
                        "mirror": "That chat is running in iTerm or another app on the Mac, so it can only be read here.",
                        "busy": "Claude is still working in that chat. Try again when it stops.",
                        "elsewhere": "This chat is also open in another window or in iTerm on the Mac. Close it there, then send again.",
@@ -394,6 +393,14 @@ extension Controller {
             }
             if m["pin"] as? Bool == true {
                 web.callAsyncJavaScript("return App.remotePin(sid, on)", arguments: ["sid": sid, "on": m["on"] as? Bool == true], in: nil, in: .page) { result in
+                    let code = (try? result.get()) as? String ?? "closed"
+                    answer(code == "ok", why[code] ?? "")
+                }
+                continue
+            }
+            if let side = m["side"] as? String { // a side question: kept apart from the chat
+                guard let which = asideID(side) else { answer(false, "That side question could not be found."); continue }
+                web.callAsyncJavaScript("return App.remoteAside(sid, id, text, past, halt)", arguments: ["sid": sid, "id": which, "text": text, "past": savedAside(which) ?? NSNull(), "halt": m["halt"] as? Bool == true], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", why[code] ?? "")
                 }
@@ -504,6 +511,25 @@ extension Controller {
             let parsed = (try? JSONSerialization.jsonObject(with: scanner(args).out)) ?? ["agents": [], "missing": true] as [String: Any]
             DispatchQueue.main.async { self.call(op == "agents" ? "Agents.listed(\(js(tab)),\(js(parsed)))" : "Agents.shown(\(js(key)),\(js(parsed)))") }
         }
+    }
+
+    // side questions asked on the phone: one small private file each, with passwords and keys blanked out
+    private var asideFolder: URL { support.appendingPathComponent("side") }
+    private func asideID(_ id: String) -> String? { id.range(of: "^[0-9a-f]{16}$", options: .regularExpression) == nil ? nil : id }
+
+    func savedAside(_ id: String) -> [String: Any]? {
+        guard let name = (try? FileManager.default.contentsOfDirectory(atPath: asideFolder.path))?.first(where: { $0.hasSuffix(".\(id).json") }),
+              var saved = readJSON("side/" + name) as? [String: Any], saved["turns"] is [Any] else { return nil }
+        saved["fresh"] = Date().timeIntervalSince1970 - (saved["saved"] as? Double ?? 0) < 30
+        return saved
+    }
+
+    func keepAside(_ m: [String: Any]) {
+        guard let id = asideID(m["id"] as? String ?? ""), let sid = m["sid"] as? String, isUUID(sid) else { return }
+        let turns = (m["turns"] as? [[String: Any]] ?? []).map { ["q": redact($0["q"] as? String ?? ""), "a": redact($0["a"] as? String ?? "")] }
+        let body: [String: Any] = ["id": id, "sid": sid, "at": m["at"] as? Double ?? 0, "saved": Date().timeIntervalSince1970, "busy": m["busy"] as? Bool == true, "text": redact(m["text"] as? String ?? ""), "turns": turns]
+        try? FileManager.default.createDirectory(at: asideFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? Data(js(body).utf8).write(to: asideFolder.appendingPathComponent("\(sid).\(id).json"), options: .atomic)
     }
 
     private func liveFile(_ sid: String) -> URL { support.appendingPathComponent("live/\(sid).json") }

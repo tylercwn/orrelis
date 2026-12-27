@@ -291,10 +291,11 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .abox header{display:flex;align-items:center;gap:7px;flex:none;min-width:0}.abox header i.soft{margin-left:auto;font-style:normal;flex:none}
 .adots:empty{display:none}.adots{flex:none;display:flex}
 .atitle{min-width:0;padding:0;text-align:left;font-weight:650;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
-.asub{flex:none}.aask{flex:none;display:flex;flex-direction:column;gap:7px}.aask[hidden]{display:none}.aask p{margin:0;font-weight:600;color:var(--c-ask);font-size:12.5px}
-.aask pre{margin:0;max-height:112px;overflow:auto;padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.32);font:12px/1.45 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text;-webkit-user-select:text}
+.asub{flex:none}.aask{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:7px}.aask[hidden]{display:none}.aask p{margin:0;font-weight:600;color:var(--c-ask);font-size:12.5px}
+.aask>*{flex:none}.aask pre{flex:0 99 auto;min-height:36px;margin:0;max-height:112px;overflow:auto;padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.32);font:12px/1.45 "SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text;-webkit-user-select:text}
+.aask .why{flex:0 1 auto;min-height:40px;overflow:auto;margin:0;font-size:12.5px}.aask .why .says{color:var(--text)}.aask .why .soft{font-weight:400;color:var(--soft);font-size:11.5px}
 .aask .row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.aask button{min-height:30px;padding:4px 14px}
-.amsg{flex:1;min-height:0;overflow:hidden;font-size:13px;line-height:1.5;color:color-mix(in srgb,var(--text) 86%,transparent);overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.amsg{flex:1 1 0;min-height:0;overflow:hidden;font-size:13px;line-height:1.5;color:color-mix(in srgb,var(--text) 86%,transparent);overflow-wrap:anywhere;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
 .asay{white-space:pre-wrap}.asay pre{margin:6px 0;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.28);overflow:hidden}.asay code{font-size:.93em}.amsg *{pointer-events:none;max-width:100%}.asay>:first-child{margin-top:0}.asay h1,.asay h2,.asay h3{font-size:1.05em;margin:8px 0 4px}.asay img{display:none}
 .ayou{margin:0 0 7px;color:var(--soft);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.ayou[hidden]{display:none}
 .abox[data-kind=gone]{opacity:0;pointer-events:none}
@@ -326,3 +327,4 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .waitline{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px;color:var(--soft);font-size:12px}.waitline button{min-height:28px;padding:0 12px;font-size:12px}
 
 .msg.ask pre,.msg.ask .plan{max-height:42vh;overflow:auto}
+.navask>.why{display:block;margin:0 0 4px;font-size:12px;max-height:220px;overflow:auto}.navask .why .soft{font-size:11px}

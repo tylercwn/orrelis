@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds "Orrelis.app". Usage: ./build.sh [output folder] [extra swiftc flags, e.g. -D SELFTEST]
 set -e
-version=1.5
+version=1.6
 cd "${0:A:h}"
 out="${1:-$PWD/dist}"; shift 2>/dev/null || true
 app="$out/Orrelis.app"
@@ -38,6 +38,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSDownloadsFolderUsageDescription</key><string>To open your chats in the folders where you started them.</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$app" 2>/dev/null
+tools/identity.sh sign "$app"
 rm -r "$work"
 echo "Built $app"

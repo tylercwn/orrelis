@@ -29,6 +29,10 @@ const lamp = c => [c].flat().some(isWorking) ? '<i class="lamp busy" role="img" 
 const brief = (t,p) => { const s=t.toLowerCase().startsWith(p.toLowerCase())?t.slice(p.length).replace(/^[\s\-:]+/,''):t; return s.length>3?s:t; };
 const plural = (n,w) => `${n} ${w}${n===1?'':'s'}`;
 
+/* renamed, moved or relinked since this window last looked: carry over everything it had arranged for the old folder, before any of it is read */
+const FOLDERS = Object.assign({moves:[],added:[]}, window.CC_FOLDERS);
+const lateMoves = FOLDERS.moves.slice((window.CC_STATE||{}).foldersSeen||0);
+for(const m of lateMoves) Rehome.all([window.CC_STATE], m);
 const projects = DATA.map((p,i) => ({id:'p'+i,name:p.p,group:p.g,about:ABOUT[p.p]||'',chats:p.chats.map(c=>({...c,id:'c'+c.k,pid:'p'+i}))}));
 const summarise = p => { p.chats.sort((a,b)=>a.d-b.d); p.d=p.chats[0].d; p.folders=[...new Set(p.chats.map(c=>c.f))]; p.home=(p.chats.find(c=>!c.x)||p.chats[0]).f;
   const t={}; p.chats.forEach(c=>t[c.m]=(t[c.m]||0)+1); p.model=nice(Object.entries(t).sort((a,b)=>b[1]-a[1])[0][0]); };
@@ -40,6 +44,9 @@ const C = Object.fromEntries(projects.flatMap(p=>p.chats).map(c=>[c.id,c]));
 /* everything you arrange is saved by the app in state.json */
 const STATE = window.CC_STATE||{};
 const store = { get:(k,d)=>STATE[k]??d, set(k,v){ STATE[k]=v; host({op:'save',key:k,value:JSON.stringify(v)}); } };
+if(FOLDERS.moves.length!==(STATE.foldersSeen||0)){ for(const k of Rehome.KEYS) if(STATE[k]) store.set(k,STATE[k]); store.set('foldersSeen',FOLDERS.moves.length); }
+if(Rehome.projects([STATE], lateMoves, projects)) for(const k of Rehome.KEYS) if(STATE[k]) store.set(k,STATE[k]);
+const isAdded = path => FOLDERS.added.some(a=>a.f===path||a.f.startsWith(path+'/'));
 const chosen = project => [store.get('projectProfile',{})[project],store.get('profile')].find(id=>PROFILES.some(p=>p.id===id))||PROFILES[0]?.id;
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const look = Object.assign({accent:'#a584ff',density:'cosy',motion:calm?0:.75,view:'graph'}, store.get('look',{}));
@@ -99,7 +106,7 @@ function drawProject(){
   $('#project').innerHTML=`<div class="pad"><button class="soft" data-act="back">Back to ${S.back}</button>
   <div class="hero">${picture(p)}<div class="grow"><h1>${esc(p.name)}</h1><p class="soft">${esc(p.about)}</p></div><button class="primary" data-act="new">New chat</button></div>
   <div class="ws"><div>${cs.length?`<h2>Pick up where you left off</h2>${chatRow(cs[0],0)}${sets.map(([n,l])=>`<h2>${esc(n)}</h2>${l.map(c=>chatRow(c,0)).join('')}`).join('')}`:nothing()}</div>
-  <div class="stack" style="gap:16px">${gone?`<div class="warnbox"><span>${plural(gone,'chat')} point to a folder that has moved or been deleted, so they can’t be reopened.</span></div>`:''}
+  <div class="stack" style="gap:16px">${gone?`<div class="warnbox"><span>${plural(gone,'chat')} point to a folder that has moved or been deleted, so they can’t be reopened.</span><button class="plain" data-folderdo="relink" data-path="${esc(p.chats.find(c=>c.x).f)}" data-choices="${esc(JSON.stringify([...new Set(p.chats.filter(c=>c.x).map(c=>c.f))]))}">Relink…</button></div>`:''}
   <label class="stack soft small">Setup for this project<select data-projprofile="${esc(p.name)}" aria-label="Setup for this project">${profileOptions(chosen(p.name))}</select></label>
   <div class="stack small"><span class="soft">${p.folders.length>1?'Folders':'Folder'}</span>${p.folders.map(f=>`<span style="overflow-wrap:anywhere">${esc(f)}</span>`).join('')}</div>
   <label class="stack soft small">Notes<textarea data-note="${p.id}" placeholder="Anything to remember about this project" style="color:var(--text)">${esc(notes[p.id]||'')}</textarea></label></div></div></div>`;
@@ -115,10 +122,11 @@ function drawInfo(){
   if(c) return;
   if(p&&S.view!=='project'){ h=`<h2>${esc(p.name)}</h2><p class="soft">${esc(p.about)}</p><dl><dt>Chats</dt><dd>${p.chats.length}</dd><dt>Last active</dt><dd>${ago(p.d)}</dd><dt>Usual model</dt><dd>${esc(p.model)}</dd><dt>Folder</dt><dd>${esc(p.home)}</dd></dl><button class="primary" data-act="new">New chat</button><button class="plain" data-project="${p.id}">Open project</button><button class="plain" data-pin="P:${esc(p.name)}">Add to desktop</button>
     <div><p class="soft small" style="padding-bottom:4px">Latest chats</p>${p.chats.slice(0,5).map(c=>`<button class="item" style="margin:0 -8px;width:calc(100% + 16px)" data-sel="${c.id}">${lamp(c)}<span class="clip">${esc(c.t)}</span></button>`).join('')}</div>`; }
-  else if(id.startsWith('d:')&&(S.view==='graph'||S.view==='grid')){ const n=NODES.get(id), pr=n.best&&P[n.best.pid]; h=`<h2>${esc(n.name)}</h2>${editing?'<p class="soft small">Edit mode. Drag a folder onto another to move it there, or between its neighbours to change the order. Double-click a name to rename it. Your folders on disk are not touched.</p>':''}<dl><dt>Chats here</dt><dd>${n.chats.length}</dd><dt>Further up</dt><dd>${n.total-n.chats.length}</dd><dt>Last active</dt><dd>${n.best?ago(n.d):'No chats yet'}</dd><dt>On disk</dt><dd>${n.path?esc(n.path):'Graph only, not a real folder'}</dd>${n.parent&&(n.parent!==n.real||n.name!==n.name0)?`<dt>In graph</dt><dd>${esc(n.name)}, under ${esc(n.parent.name)}</dd>`:''}</dl>`
-    +(n.lost?'<div class="warnbox"><span>This folder has moved or been deleted, so its chats can’t be reopened.</span></div>':'')
-    +(n.path&&n!==ROOT&&n.best?`<button class="plain" data-pin="${esc(n.id)}">Add to desktop</button>`:'')
-    +(S.view!=='graph'?'':n.chats.length?`<button class="primary" data-act="new">New chat</button><button class="plain" data-project="${pr.id}">Open ${esc(pr.name)}</button><p class="soft small">Chats are grouped by subject${SUB[n.id]?'':', suggested from their names'}. Drag a card to another stack, or onto the area at the top to start a new subject. Double-click a subject name to rename it.</p>${SUB[n.id]?'<button class="plain" data-act="resetsubj">Go back to suggested subjects</button>':''}`:editing?'':'<p class="soft small">No chats were run in this folder itself. Follow its branches upwards.</p>'); }
+  else if(id.startsWith('d:')&&(S.view==='graph'||S.view==='grid')){ const n=NODES.get(id), pr=n.best&&P[n.best.pid]; h=`<h2>${esc(n.name)}</h2>${editing?'<p class="soft small">Edit mode. Drag a folder onto another to move it there, or between its neighbours to change the order. Double-click a name to rename it. This is only how the graph looks: your real folders stay as they are.</p>':''}<dl><dt>Chats here</dt><dd>${n.chats.length}</dd><dt>Further up</dt><dd>${n.total-n.chats.length}</dd><dt>Last active</dt><dd>${n.best?ago(n.d):'No chats yet'}</dd><dt>On disk</dt><dd>${n.path?esc(n.path):'Graph only, not a real folder'}</dd>${n.parent&&(n.parent!==n.real||n.name!==n.name0)?`<dt>In graph</dt><dd>${esc(n.name)}, under ${esc(n.parent.name)}</dd>`:''}</dl>`
+    +(n.lost?'<div class="warnbox"><span>This folder has moved or been deleted, so its chats can’t be reopened.</span><button class="plain" data-folderdo="relink" data-path="'+esc(n.path)+'">Relink…</button></div>':'')
+    +(n.path&&!editing?`<button class="plain" data-foldermenu="${esc(n.id)}" aria-haspopup="menu">Folder options</button>`:'')
+    +(n.path&&n!==ROOT&&thing(n.id)?`<button class="plain" data-pin="${esc(n.id)}">Add to desktop</button>`:'')
+    +(S.view!=='graph'?'':n.chats.length?`<button class="primary" data-act="new">New chat</button><button class="plain" data-project="${pr.id}">Open ${esc(pr.name)}</button><p class="soft small">Chats are grouped by subject${SUB[n.id]?'':', suggested from their names'}. Drag a card to another stack, or onto the area at the top to start a new subject. Double-click a subject name to rename it.</p>${SUB[n.id]?'<button class="plain" data-act="resetsubj">Go back to suggested subjects</button>':''}`:editing?'':(n.path&&!n.lost?'<button class="primary" data-act="new">New chat</button>':'')+(n.kids.length?'<p class="soft small">No chats were run in this folder itself. Follow its branches upwards.</p>':'<p class="soft small">No chats here yet.</p>')); }
   else if(id.startsWith('m:')){ const m=PROFILES.find(m=>m.id===id.slice(2)); if(m) h=`<h2>${esc(m.name)}</h2><p class="soft">${esc(m.note||'')}</p><dl><dt>Runs</dt><dd>${esc(m.command.replace(' "$@"',''))}</dd></dl>${m.id===chosen()?'<p class="soft small">New and reopened chats use this unless a project says otherwise.</p>':`<button class="primary" data-useprofile="${esc(m.id)}">Make this my usual</button>`}<button class="plain" data-act="editprofiles">Edit setups file</button>`; }
   el.hidden=!h; el.classList.toggle('full',!!S.full); el.innerHTML=h?`<div class="dockbtns"><button data-more aria-expanded="${!!S.full}">${S.full?'Less':'Details'}</button><button data-act="closeinfo" title="Close" aria-label="Close">✕</button></div>${h}`:'';
   el.querySelector('[data-more]')?.addEventListener('click',e=>{ e.stopPropagation(); S.full=!S.full; drawInfo(); });
@@ -167,13 +175,16 @@ const TOP=DATA.length&&DATA.every(p=>p.chats.every(c=>c.f==='~/Documents'||c.f.s
 const ROOT=mk('d:'+TOP,TOP,TOP==='~'?'Home':'Documents',null);
 /* put a chat on the folder it was run in, making any folders not seen yet; REAL lists every real folder */
 const REAL=[ROOT];
-function plant(c){ let n=ROOT; const rel=c.f.startsWith(ROOT.path)?c.f.slice(ROOT.path.length):'/'+c.f;
-  for(const seg of rel.split('/').filter(Boolean)){ const path=n.path+'/'+seg; let next=NODES.get('d:'+path); if(!next){ next=mk('d:'+path,path,seg.trim(),n); REAL.push(next); } n=next; }
-  n.chats.push(c); NODE_OF[c.id]=n; }
-projects.flatMap(p=>p.chats).forEach(plant);
+function grow(f){ let n=ROOT; const base=f===ROOT.path||f.startsWith(ROOT.path+'/')?ROOT.path:f.startsWith('/')?'':'~'; let path=base; /* outside your home folder, a folder keeps its own full path */
+  const step=(to,name)=>{ let next=NODES.get('d:'+to); if(!next){ next=mk('d:'+to,to,name,n); REAL.push(next); } n=next; };
+  if(base==='~'&&f==='~'&&ROOT.path!=='~') step('~','Home');
+  for(const seg of f.slice(base.length).split('/').filter(Boolean)) step(path+='/'+seg,seg.trim());
+  return n; }
+function plant(c){ const n=grow(c.f); n.chats.push(c); NODE_OF[c.id]=n; }
+projects.flatMap(p=>p.chats).forEach(plant); for(const a of FOLDERS.added) grow(a.f);
 function sum(n){ n.kids.forEach(sum); n.chats.sort((a,b)=>a.d-b.d);
   n.best=[...n.chats,...n.kids.map(k=>k.best).filter(Boolean)].sort((a,b)=>a.d-b.d)[0]; n.d=n.best?n.best.d:999; n.total=n.chats.length+n.kids.reduce((a,k)=>a+k.total,0);
-  n.h=heat(n.d); n.col=n.best?FAMILY[family(n.best.m)].c:'#8f8aa8'; n.lost=n.chats.length>0&&n.chats.every(c=>c.x); }
+  n.h=heat(n.d); n.col=n.best?FAMILY[family(n.best.m)].c:'#8f8aa8'; n.lost=n.chats.length?n.chats.every(c=>c.x):FOLDERS.added.some(a=>a.x&&'d:'+a.f===n.id); }
 const trail=n=>{ const s=new Set(); for(;n;n=n.parent) s.add(n); return s; };
 const under=(n,top)=>{ for(n=n.parent;n;n=n.parent) if(n===top) return true; return false; };
 ctx.font='600 13px -apple-system,sans-serif';
@@ -210,6 +221,17 @@ function rebuild(){ const keep=new Set(REAL.map(n=>n.id));
   for(const [id,to] of Object.entries(EDITS.parent)){ const n=NODES.get(id), t=NODES.get(to); if(n&&t&&n!==ROOT&&n!==t&&!under(t,n)) n.parent=t; }
   for(const n of NODES.values()){ n.parent?.kids.push(n); n.name=EDITS.name[n.id]||n.name0; }
   sum(ROOT); for(const n of NODES.values()) dress(n); }
+
+/* folders were added, renamed, moved or taken away: grow the whole map again, keeping your place in it */
+function regrow(swap=x=>x){
+  const was=new Map([...NODES.values()].map(n=>[swap(n.id),n])), at=swap(AT.id), in_=open&&swap(open.id); if(S.sel) S.sel=swap(S.sel); if(S.peek) S.peek=swap(S.peek);
+  for(const [id,n] of NODES) if(n!==ROOT){ n.el?.remove(); NODES.delete(id); }
+  ROOT.kids=[]; ROOT.chats=[]; REAL.length=1; for(const o of [NODE_OF,guessed]) for(const k in o) delete o[k];
+  projects.flatMap(p=>p.chats).forEach(plant); for(const a of FOLDERS.added) grow(a.f);
+  rebuild();
+  for(const n of NODES.values()){ const o=was.get(n.id); if(o&&o!==n) Object.assign(n,{x:o.x,y:o.y,tx:o.tx,ty:o.ty,sx:o.sx,sy:o.sy,k:o.k,ph:o.ph}); }
+  open=NODES.get(in_)||null; if(open&&!open.chats.length) open=null; AT=NODES.get(at)||ROOT; hover=scrub=drag=carry=naming=null; PAST.length=PASTD.length=0;
+  if(S.sel?.startsWith('d:')&&!NODES.has(S.sel)) S.sel=ROOT.id; }
 
 /* ----- the shape: every folder sits directly above the folder it lives in, A to Z. A crowded folder is a side list until you go into it. ----- */
 const FAN=10, HGAP=4, STEP=18, IND=22, GAPS=20;
@@ -404,7 +426,9 @@ function cardUp(){ const c=carry; carry=null; $('#newSubject').hidden=true; $('#
   if(!c.moving){ if(!tap(c.id)) pickChat(c.id); return; } c.ghost.remove(); area.releasePointerCapture?.(c.pid);
   if(c.to==='new'){ const key='s'+Date.now(); moveChat(c.id,key,0); pickChat(c.id); rename(key); return; }
   if(c.to){ moveChat(c.id,c.to,c.slot); pickChat(c.id); return; } render(); }
-area.addEventListener('pointerdown',e=>{ if(e.button||e.target.closest('.tools,#nameBox')||e.target.isContentEditable) return; clearTimeout(snapT); const card=e.target.closest('.c2'); if(card) return cardDown(e,card);
+area.addEventListener('contextmenu',e=>{ if(e.target.closest('.tools,#nameBox')||e.target.isContentEditable) return; e.preventDefault(); const t=e.target.closest('.ptitle'), n=t?NODES.get(t.dataset.node):e.target.closest('.c2')?null:pick(...xy(e)); scrub=drag=null;
+  if(n) Folders.menu(n.id,e.clientX,e.clientY); else if(!e.target.closest('.c2')) Folders.blank(e.clientX,e.clientY); });
+area.addEventListener('pointerdown',e=>{ if(e.button||e.ctrlKey||e.target.closest('.tools,#nameBox')||e.target.isContentEditable) return; clearTimeout(snapT); const card=e.target.closest('.c2'); if(card) return cardDown(e,card);
   const [x,y]=xy(e), t=e.target.closest('.ptitle'), n=t?NODES.get(t.dataset.node):pick(x,y);
   if(editing&&n&&n!==ROOT){ drag={n,x,y,id:e.pointerId,moved:false,to:null,mine:[...NODES.values()].filter(m=>m===n||under(m,n)).map(m=>[m,m.tx,m.ty])}; return; }
   scrub={x,y,n,vx:view.x,vy:view.y,moved:false,id:e.pointerId}; });
@@ -446,7 +470,7 @@ const inFolder=(c,ref)=>c.f===ref.slice(2)||c.f.startsWith(ref.slice(2)+'/');
 function thing(ref){ if(!ref) return null;
   if(C[ref]) return {kind:'chat',ref,name:C[ref].t,chats:[C[ref]]};
   const p=projectFor(ref); if(p) return {kind:'project',ref,name:p.name,chats:p.chats};
-  if(ref.startsWith('d:')){ const chats=ALL.filter(c=>inFolder(c,ref)).sort((a,b)=>a.d-b.d); if(chats.length) return {kind:'folder',ref,name:tail(ref),chats}; }
+  if(ref.startsWith('d:')){ const chats=ALL.filter(c=>inFolder(c,ref)).sort((a,b)=>a.d-b.d); if(chats.length||isAdded(ref.slice(2))) return {kind:'folder',ref,name:tail(ref),chats}; }
   if(ref.startsWith('g:')){ const g=ref.slice(2), chats=ALL.filter(c=>!g||P[c.pid].group===g); if(chats.length) return {kind:'space',ref,name:g||'All work',chats}; }
   return null; }
 
@@ -530,7 +554,7 @@ const at=it=>`grid-column:${it.x+1}/span ${it.w};grid-row:${it.y+1}/span ${it.h}
 const FUNNEL='<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 2h10L7.2 6.6V11L4.8 9.5V6.6z"/></svg>';
 function tile(t,{cls='',attr='',name='',dim=false}={}){
   const c=t.chats[0], chat=t.kind==='chat', title=name||t.name, b=chat?badge(c):'', n=chat?0:t.chats.filter(needsYou).length;
-  return `<div class="tile ${chat?'chat':'folder'} ${cls} ${dim?'dim':''}" tabindex="0" ${attr} aria-label="${esc(title)}, ${t.kind}"><span class="tt">${lamp(t.chats)}<b>${lit(title)}</b>${STARS[t.ref]?'<i class="star" title="Starred">★</i>':''}</span>${chat?'':`<span class="tn">${plural(t.chats.length,'chat')}</span>`}<span class="tm">${chat&&!b?`<span class="clip">${esc(tail(c.f))}</span><span class="age">${shortAgo(c.d)}</span>`:`<span class="clip">${shortAgo(c.d)}</span>`}${b?`<em class="st ${b}">${BADGE[b]}</em>`:n?`<em class="st approval">${n} waiting</em>`:''}</span>${arranging&&!cls.includes('mini')?`<button type="button" class="x" data-desk="remove" aria-label="Remove ${esc(title)} from the desktop">×</button>`:''}</div>`; }
+  return `<div class="tile ${chat?'chat':'folder'} ${cls} ${dim?'dim':''}" tabindex="0" ${attr} aria-label="${esc(title)}, ${t.kind}"><span class="tt">${lamp(t.chats)}<b>${lit(title)}</b>${STARS[t.ref]?'<i class="star" title="Starred">★</i>':''}</span>${chat?'':`<span class="tn">${plural(t.chats.length,'chat')}</span>`}<span class="tm">${chat&&!b?`<span class="clip">${esc(tail(c.f))}</span><span class="age">${shortAgo(c.d)}</span>`:`<span class="clip">${c?shortAgo(c.d):'No chats yet'}</span>`}${b?`<em class="st ${b}">${BADGE[b]}</em>`:n?`<em class="st approval">${n} waiting</em>`:''}</span>${arranging&&!cls.includes('mini')?`<button type="button" class="x" data-desk="remove" aria-label="Remove ${esc(title)} from the desktop">×</button>`:''}</div>`; }
 function blockHTML(it){
   if(it.kind==='links') return Shortcuts.html(it);
   if(!it.f&&!arranging) return ''; /* a block with nothing chosen only shows while editing */
@@ -550,7 +574,7 @@ function drawGrid(){
     <select data-desk="arrange" aria-label="Arrange shortcuts"><option value="">Arrange</option><option value="recent">Shortcuts by last used</option><option value="name">Shortcuts by name</option><option value="gaps">Close the gaps</option></select>
     <span class="bar colstep"><button type="button" data-desk="fewer" aria-label="Fewer columns">−</button><span>${desk.cols} columns</span><button type="button" data-desk="morec" aria-label="More columns">+</button></span>
     <button type="button" class="plain" data-desk="undo" ${PASTD.length?'':'disabled'}>Undo</button><button type="button" class="plain" data-desk="reset">Reset</button>`:'';
-  el.innerHTML=`<div class="pad"><div class="deskbar"><h1 class="grow">${esc(S.space||'Desktop')}</h1>${bar}<button type="button" class="plain" data-desk="edit" aria-pressed="${arranging}">${arranging?'Done':'Edit'}</button></div>
+  el.innerHTML=`<div class="pad"><div class="deskbar"><h1 class="grow">${esc(S.space||'Desktop')}</h1>${bar}<button type="button" class="plain" data-desk="edit" aria-pressed="${arranging}">${arranging?'Done':'Edit'}</button>${arranging?'':'<button type="button" class="plain" data-act="realfolder">Add folder</button>'}</div>
     ${arranging?'<p class="soft small hint">Drag to move. Drag a block’s corner to resize.</p>':''}${desk.items.length||arranging?'':'<p class="soft">Nothing here yet. Press Edit to add shortcuts or filter blocks.</p>'}
     <div class="desk ${arranging?'arranging':''}" style="--cols:${desk.cols};grid-auto-rows:${rowH()}px;grid-template-rows:repeat(${rows},${rowH()}px)">${desk.items.map(it=>{ if(isBlock(it)) return blockHTML(it); const t=thing(it.ref); return tile(t,{attr:`data-item="${it.id}" style="${at(it)}"`,name:it.name,dim:deskDim(t)}); }).join('')}</div></div>`;
   el.querySelectorAll('.fbody').forEach(b=>b.scrollTop=tops[b.parentElement.dataset.item]||0);
@@ -560,9 +584,9 @@ function drawGrid(){
 function openThing(ref,now){ const t=thing(ref); if(!t) return; if(t.kind==='chat') return now?resume(ref):void tap(ref); popRef=ref; $('#popQ').value=''; paintPop(); $('#dlgChats').showModal(); $('#popGrid').scrollTop=0; }
 let popRef=null;
 function paintPop(){ const t=thing(popRef); if(!t) return; const q=$('#popQ').value.trim().toLowerCase(), list=t.chats.filter(c=>!q||c.t.toLowerCase().includes(q)).sort((a,b)=>a.d-b.d);
-  $('#popProject').hidden=$('#popNew').hidden=t.kind==='space';
+  $('#popProject').hidden=$('#popNew').hidden=t.kind==='space'; if(!t.chats.length) $('#popProject').hidden=true;
   $('#popTitle').textContent=t.name; $('#popCount').textContent=plural(list.length,'chat')+'. Click one to open it.';
-  $('#popGrid').innerHTML=list.map(c=>tile(thing(c.id),{attr:`data-pop="${esc(c.id)}"`})).join('')||'<p class="soft">No chats match.</p>'; }
+  $('#popGrid').innerHTML=list.map(c=>tile(thing(c.id),{attr:`data-pop="${esc(c.id)}"`})).join('')||`<p class="soft">${t.chats.length?'No chats match.':'No chats here yet. Press New chat to start one.'}</p>`; }
 $('#popQ').addEventListener('input',paintPop);
 /* opening from the chat list: one click or two both land, and the second click of a double cannot hit the page behind */
 let popOpenedAt = 0;
@@ -574,12 +598,12 @@ $('#popGrid').addEventListener('contextmenu',e=>{ const id=e.target.closest('[da
 $('#popNew').addEventListener('click',()=>{ $('#dlgChats').close(); deskNewChat(popRef); });
 $('#popProject').addEventListener('click',()=>{ $('#dlgChats').close(); const t=thing(popRef); S.sel=t.kind==='project'?projectFor(popRef).id:popRef; setView('project'); $('#project').scrollTop=0; });
 const selFor=ref=>projectFor(ref)?.id||ref;
-function folderProject(id){ if(!id?.startsWith('d:')) return null; const t=thing(id); if(!t) return null; const n={}; t.chats.forEach(c=>n[c.m]=(n[c.m]||0)+1);
+function folderProject(id){ if(!id?.startsWith('d:')) return null; const t=thing(id); if(!t?.chats.length) return null; const n={}; t.chats.forEach(c=>n[c.m]=(n[c.m]||0)+1);
   return {id:'dir:'+id,name:t.name,about:'Folder',chats:t.chats,folders:[...new Set(t.chats.map(c=>c.f))],model:nice(Object.entries(n).sort((a,b)=>b[1]-a[1])[0][0]),d:t.chats[0].d}; }
 function deskDetails(ref){ S.sel=S.peek=selFor(ref); render(); }
 function deskNewChat(ref){ S.sel=selFor(ref); openNew(); }
 function deskToGraph(ref){ const p=projectFor(ref); S.view='graph'; render();
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(C[ref]) showInGraph(ref,true); else openNode(NODES.get(p?'d:'+p.home:ref)||NODE_OF[thing(ref).chats[0].id],'jump'); })); }
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(C[ref]) showInGraph(ref,true); else openNode(NODES.get(p?'d:'+p.home:ref)||NODE_OF[thing(ref).chats[0]?.id]||ROOT,'jump'); })); }
 function deskStar(ref){ STARS[ref]?delete STARS[ref]:STARS[ref]=1; store.set('stars',STARS); if(S.view==='grid') drawGrid(); }
 function deskPin(ref){ ensureDesk(); const t=thing(ref); if(!t) return; if(desk.items.some(i=>i.ref===ref)) return toast(`${t.name} is already on your desktop.`);
   deskChange(()=>desk.items.push({id:newId(),kind:t.kind,ref,...freeSpot(desk.items,1,1)})); toast(`Added ${t.name} to your desktop.`); }
@@ -589,7 +613,7 @@ function deskAddBlock(){ const id=newId(); deskChange(()=>desk.items.push({id,ki
 function deskArrange(how){ deskChange(()=>{
   if(how==='gaps'){ const placed=[]; for(const it of [...desk.items].sort((a,b)=>a.y-b.y||a.x-b.x)){ Object.assign(it,freeSpot(placed,it.w,it.h)); placed.push(it); } return; }
   const list=desk.items.filter(i=>!isBlock(i)), slots=[...list].sort((a,b)=>a.y-b.y||a.x-b.x).map(i=>({x:i.x,y:i.y}));
-  const by=how==='name'?(a,b)=>(a.name||thing(a.ref).name).localeCompare(b.name||thing(b.ref).name):(a,b)=>thing(a.ref).chats[0].d-thing(b.ref).chats[0].d;
+  const by=how==='name'?(a,b)=>(a.name||thing(a.ref).name).localeCompare(b.name||thing(b.ref).name):(a,b)=>(thing(a.ref).chats[0]?.d??999)-(thing(b.ref).chats[0]?.d??999);
   [...list].sort(by).forEach((it,i)=>Object.assign(it,slots[i])); }); }
 function deskColumns(d){ const n=clamp(desk.cols+d,MINC,MAXC); if(n===desk.cols) return;
   deskChange(()=>{ desk.cols=n; const placed=[]; for(const it of [...desk.items].sort((a,b)=>a.y-b.y||a.x-b.x)){ it.w=Math.min(it.w,n); it.x=Math.min(it.x,n-it.w); while(placed.some(o=>overlap(o,it))) it.y++; placed.push(it); }
@@ -603,7 +627,7 @@ function askName(value,done,title='Rename',go='Save'){ nameDone=done; $('#nameTi
 $('#dlgName').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.matches('input')){ e.preventDefault(); $('#dlgName').close('go'); } });
 $('#dlgName').addEventListener('close',()=>{ const v=$('#nameIn').value.trim(); if($('#dlgName').returnValue==='go'&&v) nameDone(v); $('#dlgName').returnValue=''; });
 function popMenu(list,x,y,extra='',item=null){
-  const m=$('#ctx'); m.innerHTML=list.map(([n],i)=>`<button type="button" role="menuitem" data-m="${i}">${n}</button>`).join('')+extra;
+  const m=$('#ctx'); m.innerHTML=list.map(([n],i)=>n==='-'?'<hr>':`<button type="button" role="menuitem" data-m="${i}">${n}</button>`).join('')+extra;
   m.run=list; m.item=item; m.hidden=false; m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+'px'; m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+'px'; m.querySelector('button').focus(); }
 function deskMenu(target,x,y){
   const mini=target.closest('.mini'), host=target.closest('[data-item]'); if(!host) return;
@@ -616,6 +640,7 @@ function deskMenu(target,x,y){
   else list.push(['Edit filters',()=>openFilters(it)],['Rename block',()=>askName(it.name||autoName(it.f),v=>deskChange(()=>{ it.name=v; }))],
     ['Duplicate block',()=>deskChange(()=>desk.items.push({...JSON.parse(JSON.stringify(it)),id:newId(),...freeSpot(desk.items,it.w,it.h)}))],['Delete block',()=>deskRemove(it)]);
   if(!arranging&&it.kind!=='links'){ for(let i=list.length;i--;) if(!t||/^(Rename|Remove from|Hide from)/.test(list[i][0])) list.splice(i,1); }
+  if(t&&(t.kind==='folder'||t.kind==='project')&&it.kind!=='links') list.push(['-'],...Folders.items(ref));
   if(!list.length) return;
   popMenu(list,x,y,mini||!arranging?'':`<div class="sw" role="group" aria-label="Colour">${TAGS.map(([v,n])=>`<button type="button" data-tag="${v}" style="--c:${v||'transparent'}" aria-label="${n}" title="${n}"></button>`).join('')}</div>`,it.id); }
 $('#ctx').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; const m=$('#ctx'); m.hidden=true;
@@ -628,7 +653,7 @@ $('#grid').addEventListener('scroll',()=>{ $('#ctx').hidden=true; });
 function paintAdd(){ const q=$('#addQ').value.trim().toLowerCase(), has=new Set(desk.items.map(i=>i.ref)), ok=s=>!q||s.toLowerCase().includes(q);
   const row=(ref,name,meta)=>`<button type="button" data-add="${esc(ref)}" ${has.has(ref)?'disabled':''}><span class="clip">${esc(name)}</span><span class="soft small clip">${has.has(ref)?'On desktop':esc(meta)}</span></button>`;
   const groups=[['Projects',projects.filter(p=>ok(p.name)).map(p=>row('P:'+p.name,p.name,plural(p.chats.length,'chat')))],
-    ['Folders',REAL.filter(n=>n!==ROOT&&ok(n.name0)&&ALL.some(c=>inFolder(c,n.id))).map(n=>row(n.id,n.name0,n.path.replace('~/Documents/','')))],
+    ['Folders',REAL.filter(n=>n!==ROOT&&ok(n.name0)&&thing(n.id)).map(n=>row(n.id,n.name0,n.path.replace('~/Documents/','')))],
     [q?'Chats':'Recent chats',[...ALL].sort(SORTS.recent).filter(c=>ok(c.t)).slice(0,30).map(c=>row(c.id,c.t,tail(c.f)+', '+shortAgo(c.d)))]];
   $('#addList').innerHTML=groups.filter(g=>g[1].length).map(([h,r])=>`<h3>${h}</h3>${r.join('')}`).join('')||'<p class="soft small">Nothing with that name</p>'; }
 $('#addQ').addEventListener('input',paintAdd);
@@ -690,7 +715,7 @@ $('#grid').addEventListener('click',e=>{ if(dragged) return;
   const mini=e.target.closest('.mini'); if(mini) return openThing(mini.dataset.ref);
   if(it&&!isBlock(it)) openThing(it.ref); });
 $('#grid').addEventListener('change',e=>{ if(e.target.dataset.desk==='arrange'&&e.target.value) deskArrange(e.target.value); });
-$('#grid').addEventListener('contextmenu',e=>{ if(!e.target.closest('[data-item]')) return; e.preventDefault(); deskMenu(e.target,e.clientX,e.clientY); });
+$('#grid').addEventListener('contextmenu',e=>{ if(e.target.closest('input,textarea')) return; e.preventDefault(); if(!e.target.closest('[data-item]')) return Folders.blank(e.clientX,e.clientY); deskMenu(e.target,e.clientX,e.clientY); });
 $('#grid').addEventListener('pointerdown',e=>{ dragged=false; if(!arranging||e.button||e.ctrlKey) return;
   const corner=e.target.closest('.rs'), host=e.target.closest('[data-item]'); if(!host||(!corner&&e.target.closest('button,select,input'))) return;
   const it=desk.items.find(i=>i.id===host.dataset.item), mini=e.target.closest('.mini');
@@ -733,7 +758,7 @@ document.addEventListener('click',e=>{ const ref=e.target.closest('[data-pin]')?
 
 /* ---------- Actions ---------- */
 let extraFolder=null;
-function openNew(){ const pid=P[S.sel]?S.sel:C[S.sel]?.pid||NODES.get(S.sel)?.best?.pid||projects[0]?.id; extraFolder=null; $('#nProject').parentElement.hidden=!projects.length; $('#nProject').innerHTML=projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join(''); $('#nName').value=''; $('#nMode').value=''; listFolders(); $('#dlgNew').showModal(); }
+function openNew(){ const pid=P[S.sel]?S.sel:C[S.sel]?.pid||NODES.get(S.sel)?.best?.pid||projects[0]?.id; const bare=NODES.get(S.sel); extraFolder=bare&&!bare.best&&bare.path&&!bare.lost?bare.path:null; $('#nProject').parentElement.hidden=!projects.length; $('#nProject').innerHTML=projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join(''); $('#nName').value=''; $('#nMode').value=''; listFolders(); $('#dlgNew').showModal(); }
 /* the folders this project's chats were run in; the one you are looking at is picked first */
 function listFolders(){ const p=P[$('#nProject').value], here=NODES.get(S.sel)?.path||C[S.sel]?.f;
   const list=[...new Set([...(extraFolder?[extraFolder]:[]),...(here&&NODES.get('d:'+here)?.best?.pid===p?.id&&p?[here]:[]),...(p?.chats||[]).filter(c=>!c.x).map(c=>c.f)])];
@@ -756,7 +781,7 @@ function applyLook(){ document.documentElement.style.setProperty('--accent',look
   $('#swatches').innerHTML=[['#a584ff','Violet'],['#5f9bff','Blue'],['#d68cff','Orchid'],['#c9d3ff','Ice']].map(([c,n])=>`<button type="button" data-accent="${c}" style="--c:${c}" aria-label="${n}" aria-pressed="${look.accent===c}"></button>`).join(''); $('#sDensity').value=look.density; $('#sMotion').value=look.motion; $('#sView').value=look.view; }
 $('#sDensity').onchange=e=>{look.density=e.target.value;applyLook()}; $('#sMotion').oninput=e=>{look.motion=+e.target.value;applyLook()}; $('#sView').onchange=e=>{look.view=e.target.value;applyLook()};
 
-const ACT={ new:openNew, newwindow(){ host({op:'newwindow'}); }, resetsubj(){ delete SUB[open.id]; store.set('foldersubjects',SUB); render(); }, up(){step('ArrowUp')}, down(){step('ArrowDown')}, look(){Settings.open()}, side(){Panels.toggleMenu()}, menuside(){Panels.moveMenu()}, web(){Panels.toggleWeb()}, retest(){host({op:'netcheck'})}, tailscale(){host({op:'tailscale'})}, fit(){whole()}, edit(){toggleEdit()}, addfolder(){addFolder()}, renamefolder(){startName()}, removefolder(){removeFolder()}, undo(){undo()}, resettree(){resetTree()}, back(){setView(S.back)}, 
+const ACT={ new:openNew, newwindow(){ host({op:'newwindow'}); }, resetsubj(){ delete SUB[open.id]; store.set('foldersubjects',SUB); render(); }, up(){step('ArrowUp')}, down(){step('ArrowDown')}, look(){Settings.open()}, side(){Panels.toggleMenu()}, menuside(){Panels.moveMenu()}, web(){Panels.toggleWeb()}, retest(){host({op:'netcheck'})}, tailscale(){host({op:'tailscale'})}, fit(){whole()}, edit(){toggleEdit()}, addfolder(){addFolder()}, realfolder(){Folders.add()}, renamefolder(){startName()}, removefolder(){removeFolder()}, undo(){undo()}, resettree(){resetTree()}, back(){setView(S.back)}, 
   closeinfo(){S.sel=null;render()}, foldall(){S.treeOpen.clear();GROUPS.forEach(g=>S.treeOpen.add(g));render()}, resume(){resume(S.sel,{profile:$('#resumeWith')?.value})}, iterm(){resume(S.sel,{where:'iterm',profile:$('#resumeWith')?.value})}, chatcmds(){App.commandsFor(C[S.sel].sid)}, editprofiles(){host({op:'editProfiles'})},
   };
 document.addEventListener('click',e=>{ const t=e.target.closest('[data-act],[data-view],[data-zoom],[data-space],[data-project],[data-twist],[data-sel],[data-accent]'); if(!t) return; const d=t.dataset;

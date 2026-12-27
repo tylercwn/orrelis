@@ -234,7 +234,7 @@ const App = (() => {
         const c = ChatView.chipOf(t);
         chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, proc: !!t.proc, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), waits: t.waits || [], ran: t.ranHere || [] };
       }
-      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: store.get('pinned', []).map(id => id.slice(1)) };
+      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: phonePinned().map(id => id.slice(1)), pinSync: PHONEPINS.sync, pinOrder: SIDE.pinOrder, names: SIDE.names };
       const text = JSON.stringify(data);
       if (text === remoteSent) return;
       remoteSent = text;
@@ -443,6 +443,39 @@ const App = (() => {
     }
     ChatView.live(s, m);
   }
+  /* side questions from the phone: they run behind, and are kept in the app's own folder so you can go back to them */
+  const asides = new Map(), REST = 10 * 60000;
+  const asideOf = tab => tab[0] === 'm' ? asides.get(tab.slice(1)) : null;
+  function keepAside(s) { clearTimeout(s.saveT); s.saveT = 0; host({ op: 'aside', id: s.id, sid: s.sid, at: s.at, busy: s.busy, text: s.busy ? s.a + s.raw : '', turns: s.turns }); }
+  function endAside(s, a) {
+    clearInterval(s.beat); clearTimeout(s.restT); if (s.busy) { s.turns.at(-1).a = a || 'No answer came back.'; s.busy = false; keepAside(s); }
+    s.restT = setTimeout(() => { if (s.busy) return; if (s.proc) host({ op: 'close', tab: s.tab }); asides.delete(s.id); }, REST); /* the next question starts it again, with what was said so far */
+  }
+  function remoteAside(sid, id, text, past, halt) {
+    const c = chatFor(sid); let s = asides.get(id);
+    if (halt) { if (!s?.busy) return 'closed'; host({ op: 'interrupt', tab: s.tab }); return 'ok'; }
+    if (!c) return 'closed'; if (c.x) return 'moved';
+    if (s?.busy || !s && past?.busy && past.fresh) return 'busy';
+    if (s && past?.turns.length > s.turns.length) { if (s.proc) host({ op: 'close', tab: s.tab }); clearTimeout(s.restT); s = null; } /* another window carried it on */
+    if (!s) asides.set(id, s = { id, tab: 'm' + id, sid: past?.sid || sid, at: past?.at || Date.now() / 1000, turns: (past?.turns || []).map(x => ({ q: x.q, a: x.a || '' })), proc: false });
+    const main = source(c), said = s.proc ? '' : s.turns.map(x => `Me: ${x.q}\nYou: ${x.a}`).join('\n\n').slice(-20000);
+    if (!s.proc) { s.proc = true; s.first = !s.turns.length; host({ op: 'chat', tab: s.tab, side: true, folder: main.cwd, profile: main.profile, model: main.model, effort: main.effort, title: main.title, ...(main.saved ? { resume: main.sid, fork: true } : { new: uuid() }) }); }
+    clearTimeout(s.restT); s.parent = main; s.turns.push({ q: text, a: '' }); s.a = s.raw = ''; s.busy = true; keepAside(s);
+    s.beat = setInterval(() => keepAside(s), 8000); /* so the phone can tell a quiet Claude from a closed app */
+    host({ op: 'say', tab: s.tab, texts: [said ? `Earlier in this side question:\n\n${said}\n\nMy next question: ${text}` : text], title: main.title });
+    return 'ok';
+  }
+  function asideLive(s, m) {
+    if (m.type === 'control_request') return m.request?.subtype === 'can_use_tool' ? host({ op: 'answer', tab: s.tab, request: m.request_id, reply: { behavior: 'deny', message: 'This is a side question: answer without using tools.' } }) : host({ op: 'refuse', tab: s.tab, request: m.request_id });
+    if (!s.busy || m.parent_tool_use_id) return;
+    if (m.type === 'stream_event' && m.event?.delta?.type === 'text_delta') { s.raw += m.event.delta.text; s.saveT ||= setTimeout(() => keepAside(s), 500); }
+    if (m.type === 'assistant') { const say = (m.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join(''); if (say) { s.a += (s.a ? '\n\n' : '') + say; s.raw = ''; } }
+    if (m.type === 'result') {
+      const a = s.a || s.raw || (typeof m.result === 'string' ? m.result : '');
+      if (prefs().btwSave && a && !m.is_error) { host({ op: 'remember', folder: s.parent.cwd, title: s.parent.title, q: s.turns.at(-1).q, a, first: s.first }); s.first = false; }
+      endAside(s, a);
+    }
+  }
   const sendSide = () => { if (askSide($('#sideBox').value.trim())) $('#sideBox').value = ''; };
   $('#sideSend').addEventListener('click', sendSide);
   $('#sideBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendSide(); } });
@@ -476,16 +509,21 @@ const App = (() => {
 
   /* ----- fresh information from disk ----- */
   const quiet = () => !document.querySelector('dialog[open]') && $('#ctx').hidden && !pull && !drag && !carry && !editing && !arranging && !document.activeElement?.matches('textarea,[contenteditable=true]');
-  function update(data) {
-    let changed = false, added = false;
+  function update(data, folders) {
+    let changed = false, added = false, homeless = false;
+    const grown = folders ? Folders.taken(folders) : null; /* folders that were added, renamed, moved or deleted, here or in another window */
     for (const g of data) for (const raw of g.chats) {
       if (raw.said * 1000 <= (looked.get(raw.sid) || 0)) raw.new = 0; /* read while this list was being made */
       const id = 'c' + raw.k, old = C[id];
-      if (old) { if (['n', 't', 'live', 'end', 'x', 'web', 'tab', 'page', 'new'].some(k => old[k] !== raw[k])) changed = true; Object.assign(old, raw, { id, pid: old.pid }); continue; }
+      if (old) { if (['n', 't', 'live', 'end', 'x', 'web', 'tab', 'page', 'new'].some(k => old[k] !== raw[k])) changed = true; if (old.f !== raw.f) homeless = true;
+        Object.assign(old, raw, { id, pid: old.pid }); if (P[old.pid].name === g.p && P[old.pid].group === g.g) continue; }
       let p = projects.find(p => p.name === g.p && p.group === g.g);
       if (!p) { p = { id: 'p' + projects.length, name: g.p, group: g.g, about: ABOUT[g.p] || '', chats: [] }; projects.push(p); P[p.id] = p; if (!GROUPS.includes(g.g)) GROUPS.push(g.g); }
-      const c = { ...raw, id, pid: p.id }; p.chats.push(c); C[id] = c; ALL.push(c); plant(c); changed = added = true;
+      changed = true;
+      if (old) { const from = P[old.pid]; from.chats = from.chats.filter(c => c !== old); old.pid = p.id; p.chats.push(old); homeless = true; continue; } /* its folder has a new name, so it is another project now */
+      const c = { ...raw, id, pid: p.id }; p.chats.push(c); C[id] = c; ALL.push(c); plant(c); added = true;
     }
+    for (let i = projects.length; i--;) if (!projects[i].chats.length) projects.splice(i, 1);
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
     for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
@@ -493,7 +531,8 @@ const App = (() => {
     follow(); look();
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && fronted()) usage(t);
-    if (added) rebuild(); else if (changed) sum(ROOT);
+    if (grown || homeless) { Folders.settle(grown, homeless); changed = true; }
+    else if (added) rebuild(); else if (changed) sum(ROOT);
     if (changed) { drawNav(); if (quiet()) { if (!['cmds', 'term', 'appr'].includes(S.view)) render(); } }
     Approvals.scanned(); Approvals.paint();
   }
@@ -580,7 +619,9 @@ const App = (() => {
       interrupt(t); return 'ok';
     },
     remoteNow(sid) { const t = remoteTab(sid); if (!t) return 'closed'; if (t.mirror) return 'mirror'; sendNow(t); return 'ok'; }, /* nothing waiting any more: Claude already has it */
-    remotePin(sid, on) { const c = chatFor(sid); if (!c) return 'closed'; if (isPinned(c.id) !== on) pinToggle(c.id); publishRemote(); return 'ok'; },
+    remotePin(sid, on) { const c = chatFor(sid); if (!c) return 'closed'; if (PHONEPINS.sync) { if (isPinned(c.id) !== on) pinToggle(c.id); }
+      else { PHONEPINS.list = phonePinned().filter(id => id !== c.id); if (on) PHONEPINS.list.push(c.id); store.set('phonePins', PHONEPINS); }
+      publishRemote(); return 'ok'; },
     remoteForkable(sid) { const c = chatFor(sid); return !c ? { code: 'closed' } : c.x ? { code: 'moved' } : { code: 'ok', folder: c.cwd }; },
     /* the copy gets its own id with its first message; the phone opens that */
     async remoteFork(sid, name, text, files = []) {
@@ -593,16 +634,16 @@ const App = (() => {
     },
     /* pins are shared by every window and the phone */
     pins(list) { STATE.pinned = list; PINS.splice(0, PINS.length, ...list); drawNav(); repaint(); publishRemote(); },
+    phonePins(now) { Object.assign(PHONEPINS, now); STATE.phonePins = now; publishRemote(); Settings.paint(); },
     sendNow,
     /* can this chat take a message from the phone, and which folder do its files belong in? */
     remoteReady(sid, text) {
-      if (/^\/btw(\s|$)/i.test(text)) return { code: 'btw' };
       const code = this.remoteOpen(sid), t = remoteTab(sid); if (code !== 'ok' || !t) return { code: code === 'ok' ? 'closed' : code };
       if (!t.proc && !t.sure && chatFor(t.sid)?.live && !ran.has(t.sid)) return { code: 'elsewhere' };
       return { code: 'ok', folder: t.cwd };
     },
     /* nothing running, waiting or half open: safe to restart for an update */
-    resting: () => !askingList().length && !document.querySelector('dialog[open]') && ![...tabs.values()].some(t => t.busy || t.kind !== 'chat' && !t.done || t.kind === 'chat' && Agents.summary(t).some(a => a.state === 'running')),
+    resting: () => !askingList().length && ![...asides.values()].some(s => s.busy) && !document.querySelector('dialog[open]') && ![...tabs.values()].some(t => t.busy || t.kind !== 'chat' && !t.done || t.kind === 'chat' && Agents.summary(t).some(a => a.state === 'running')),
     restart() { [...tabs.values()].some(t => t.busy) ? ask('Claude is still working', 'Restarting stops it. Your chats are kept.', [['Restart anyway', () => host({ op: 'relaunch' })]]) : host({ op: 'relaunch' }); },
     newVersion() { ask('A new version of Orrelis is installed', 'It starts working when Orrelis reopens. Your chats are kept, but anything Claude is doing right now stops.', [['Reopen now', () => host({ op: 'relaunch' })]]); },
     remoteSayBySid(sid, text, files = [], pics = [], before = []) {
@@ -658,7 +699,7 @@ const App = (() => {
     },
     drop(id, back) { const t = tabs.get(id); if (!t) return; remove(t); if (tabs.has(back)) active = back; draw(); },
     all: () => [...tabs.values()],
-    side: openSide, forkFrom, peeked, active: () => active,
+    remoteAside, side: openSide, forkFrom, peeked, active: () => active,
     asking: askingList,
     answer(id, request, v, from, answers) {
       const t = tabs.get(id); if (!t) return;
@@ -685,6 +726,7 @@ const App = (() => {
     history(id, data) { const t = tabs.get(id); if (t?.kind === 'chat' && !t.busy) ChatView.load(t, data); },
     chat(id, m) {
       if (side?.id === id) return sideLive(m);
+      const aside = asideOf(id); if (aside) return asideLive(aside, m);
       const t = tabs.get(id); if (!t || t.kind !== 'chat') return;
       t.lastAt = Date.now(); t.quietTold = false; /* any word from Claude ends a quiet spell */
       /* a copy gets its own id; follow it */
@@ -706,6 +748,7 @@ const App = (() => {
       t.pending.push(`<bash-input>${command}</bash-input>\n<bash-stdout>${output.slice(0, 8000)}</bash-stdout>`);
     },
     ended(id, code, why) {
+      const aside = asideOf(id); if (aside) { aside.proc = false; return endAside(aside, aside.a + aside.raw || `Claude closed before it answered. ${why || ''}`); }
       if (side?.id === id) { side.proc = false; ChatView.busy(side, false); if (code || why) ChatView.note(side, `It closed unexpectedly. ${why || ''}`); return; }
       const t = tabs.get(id); if (!t) return;
       if (t.kind === 'term') { t.done = true; t.term.write(`\r\n\x1b[2m[This chat has closed${code ? `, code ${code}` : ''}]\x1b[0m\r\n`); }
@@ -713,6 +756,7 @@ const App = (() => {
       if (fronted()) marks(); else { badge(); drawNav(); }
     },
     failed(id, message) {
+      const aside = asideOf(id); if (aside) { aside.proc = false; return endAside(aside, message); }
       if (side?.id === id) { side.proc = false; ChatView.busy(side, false); ChatView.note(side, message); }
       const t = tabs.get(id); if (t) { if (t.kind === 'term') { t.done = true; t.term.write(`\r\n${message}\r\n`); } else { t.proc = false; ChatView.busy(t, false); ChatView.note(t, message); } marks(); }
       toast(message);

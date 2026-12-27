@@ -1,6 +1,10 @@
 /* ---------- The sidebar: movable boxes, recent chats, pinned chats and anything waiting for you ---------- */
 const SIDE = Object.assign({ order: ['spaces', 'projects', 'setups', 'recent', 'pinned'], pinOrder: [], names: {}, recent: 5, words: 3, off: [], closed: [] }, store.get('sidebar', {}));
 const PINS = store.get('pinned', []);
+/* the phone shows these same pins, or keeps a list of its own */
+const PHONEPINS = Object.assign({ sync: true, list: null }, store.get('phonePins', {}));
+const phonePinned = () => PHONEPINS.sync ? PINS : PHONEPINS.list || [];
+function syncPins(on) { PHONEPINS.sync = on; if (!on) PHONEPINS.list ||= [...PINS]; store.set('phonePins', PHONEPINS); }
 const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', recent: 'Recents', pinned: 'Pinned chats' };
 const DOTS = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
 const BROWSER = { chrome: 'the Claude Chrome extension', playwright: 'the Playwright extension' };
@@ -35,7 +39,7 @@ const lastWords = (s, n) => { const w = s.split(/\s+/).filter(x => /[\p{L}\p{N}]
 
 function askRow(a) {
   const id = `${a.tab}|${esc(a.request)}`;
-  return `<div class="navask"><span class="small clip" title="${esc(a.text)}">${esc(a.text)}</span><div>${a.quick ? `<button class="primary" data-yes="${id}">Allow</button><button class="plain" data-no="${id}">Deny</button>` : `<button class="primary" data-goto="${a.tab}">Open to answer</button>`}</div></div>`;
+  return `<div class="navask">${Explain.html(a.why)}<span class="small clip" title="${esc(a.text)}">${esc(a.text)}</span><div>${a.quick ? `<button class="primary" data-yes="${id}">Allow</button><button class="plain" data-no="${id}">Deny</button>` : `<button class="primary" data-goto="${a.tab}">Open to answer</button>`}</div></div>`;
 }
 const activeSid = () => { try { return App.activeSid(); } catch (e) { return ''; } };
 const openSids = () => { try { return new Set(App.tabs().filter(x => x.kind === 'chat').map(x => x.sid)); } catch (e) { return new Set(); } };

@@ -191,7 +191,7 @@ const ChatView = (() => {
 
   /* ----- questions Claude needs you to answer ----- */
   function ask(t, id, req) {
-    const name = req.tool_name, input = req.input || {};
+    const name = req.tool_name, input = req.input || {}, why = Explain.of(req, t.cwd);
     let body, buttons = [['allow', 'Allow', 'primary'], ...(req.permission_suggestions?.length ? [['always', 'Allow and don’t ask again', 'plain']] : []), ['deny', 'Deny', 'plain']];
     if (name === 'AskUserQuestion') {
       body = (input.questions || []).map((q, i) => `<fieldset data-q="${i}"><legend>${esc(q.question)}</legend>${q.options.map(o => `<label class="opt"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="${id}-${i}" value="${esc(o.label)}"><span><b>${esc(o.label)}</b><span class="soft small">${esc(o.description || '')}</span></span></label>`).join('')}<input class="field" data-other placeholder="Or type your own answer"></fieldset>`).join('');
@@ -201,16 +201,16 @@ const ChatView = (() => {
       buttons = [['allow', 'Approve the plan', 'primary'], ['deny', 'Keep planning', 'plain']];
     } else {
       const diff = input.old_string !== undefined ? `<pre class="minus">${esc(input.old_string)}</pre><pre class="plus">${esc(input.new_string)}</pre>` : input.content !== undefined ? `<pre>${esc(input.content)}</pre>` : ''; /* never shortened: you see all of what you allow */
-      body = `<p><b>Claude wants to ${name === 'Bash' ? 'run a command' : 'use ' + esc(req.display_name || name)}.</b> ${esc(req.description || input.description || '')}</p><pre class="what">${esc(brief(input))}</pre>${diff}`;
+      body = `<p><b>Claude wants to ${name === 'Bash' ? 'run a command' : 'use ' + esc(req.display_name || name)}.</b> </p>${Explain.html(why)}<pre class="what">${esc(brief(input))}</pre>${diff}`;
     }
     const el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `${body}<div class="row2">${buttons.map(([v, label, cls]) => `<button class="${cls}" data-answer="${v}">${label}</button>`).join('')}</div>`);
-    t.asks.set(id, { el, req });
+    t.asks.set(id, { el, req, why });
     el.querySelector('.row2').addEventListener('click', e => { const v = e.target.closest('[data-answer]')?.dataset.answer; if (v) decide(t, id, v); });
     el.scrollIntoView({ block: 'nearest' });
   }
   /* what a waiting question looks like in the sidebar */
   const whole = req => { const i = req.input || {}; return req.tool_name === 'ExitPlanMode' ? String(i.plan || '') : req.tool_name === 'Bash' ? String(i.command || '') : i.old_string !== undefined ? `${i.file_path || ''}\n\nTake out:\n${i.old_string}\n\nPut in:\n${i.new_string}` : i.content !== undefined ? `${i.file_path || ''}\n\nWrite:\n${i.content}` : JSON.stringify(i, null, 1); };
-  const waiting = t => [...t.asks].map(([request, { req }]) => ({ tab: t.id, request, sid: t.sid, title: t.title, full: whole(req),
+  const waiting = t => [...t.asks].map(([request, { req, why }]) => ({ tab: t.id, request, sid: t.sid, title: t.title, full: whole(req), ...(why ? { why } : {}),
     ...(req.tool_name === 'AskUserQuestion' ? { questions: req.input?.questions || [] } : req.tool_name === 'ExitPlanMode' ? { plan: true } : {}),
     quick: !['AskUserQuestion', 'ExitPlanMode'].includes(req.tool_name),
     text: req.tool_name === 'AskUserQuestion' ? 'Claude has a question' : req.tool_name === 'ExitPlanMode' ? 'A plan is waiting' : `${req.tool_name === 'Bash' ? 'Run' : req.display_name || req.tool_name}: ${brief(req.input).slice(0, 120)}` }));
@@ -264,7 +264,7 @@ const ChatView = (() => {
     const a = d.asks?.[0];
     if (t.asked && (t.asked.id !== a?.request || !t.asked.el.isConnected)) { t.asked.el.remove(); t.asked = null; }
     if (a && !t.asked) {
-      const can = a.quick, el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `<p><b>${esc(a.quick ? 'Claude wants to ' + (/^Run:/.test(a.text) ? 'run a command.' : `use ${a.text.split(':')[0]}.`) : a.text + '.')}</b></p>${a.quick ? `<pre class="what">${esc(a.full)}</pre>` : ''}${can ? '<div class="row2"><button class="primary" data-there="allow">Allow</button><button class="plain" data-there="deny">Deny</button></div>' : '<p class="soft">Answer it in the window running this chat.</p>'}`);
+      const can = a.quick, el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `<p><b>${esc(a.quick ? 'Claude wants to ' + (/^Run:/.test(a.text) ? 'run a command.' : `use ${a.text.split(':')[0]}.`) : a.text + '.')}</b></p>${Explain.html(a.why)}${a.quick ? `<pre class="what">${esc(a.full)}</pre>` : ''}${can ? '<div class="row2"><button class="primary" data-there="allow">Allow</button><button class="plain" data-there="deny">Deny</button></div>' : '<p class="soft">Answer it in the window running this chat.</p>'}`);
       t.asked = { id: a.request, el };
       el.addEventListener('click', e => { const v = e.target.closest('[data-there]')?.dataset.there; if (!v) return; el.querySelectorAll('button').forEach(b => { b.disabled = true; }); host({ op: 'decide', tab: a.tab, request: a.request, v }); });
     }
