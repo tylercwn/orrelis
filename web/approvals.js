@@ -47,7 +47,7 @@ const Approvals = (() => {
     const a = i.asks[0]; if (!a) return i.c?.live === 'waiting' && !i.t?.proc ? '<p>Waiting for you in another window or iTerm. Answer it there.</p>' : '';
     const id = `data-req="${esc(a.request)}" data-chat="${esc(a.tab)}"`, more = i.asks.length > 1 ? `<span class="soft small">1 of ${i.asks.length}</span>` : '';
     if (!a.quick) return `<p>${esc(a.text)}</p><div class="row2"><button type="button" class="primary" data-open>Open to answer</button>${more}</div>`;
-    return `<p>${esc(a.text.startsWith('Run:') ? 'Wants to run' : 'Wants to use ' + a.text.split(':')[0])}</p><pre tabindex="0">${esc(a.full)}</pre><div class="row2">${a.cut ? '<button type="button" class="primary" data-open>Open to read it all</button>' : `<button type="button" class="primary" ${id} data-v="allow">Allow</button>`}<button type="button" class="plain" ${id} data-v="deny">Deny</button>${more}</div>`;
+    return `<p>${esc(a.text.startsWith('Run:') ? 'Wants to run' : 'Wants to use ' + a.text.split(':')[0])}</p><pre tabindex="0">${esc(a.full)}</pre><div class="row2"><button type="button" class="primary" ${id} data-v="allow">Allow</button><button type="button" class="plain" ${id} data-v="deny">Deny</button>${more}</div>`;
   }
   function box(i) {
     const key = i.tab && els.get('t' + i.tab) ? 't' + i.tab : 's' + i.sid; let el = els.get(key);

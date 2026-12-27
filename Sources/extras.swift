@@ -303,9 +303,9 @@ extension Controller {
             guard -written.timeIntervalSinceNow < 30, let data = try? Data(contentsOf: file),
                   let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let tab = d["tab"] as? String, let request = d["request"] as? String, let v = d["v"] as? String,
-                  v == "allow" || v == "deny", let id = d["id"] as? String, !decisionsSeen.contains(id) else { continue }
+                  ["allow", "deny", "answer"].contains(v), v != "answer" || d["answers"] is [String: String], let id = d["id"] as? String, !decisionsSeen.contains(id) else { continue }
             decisionsSeen.insert(id)
-            call("App.answer(\(js(tab)),\(js(request)),\(js(v)),\(js(d["from"] as? String ?? "Another app")))")
+            call("App.answer(\(js(tab)),\(js(request)),\(js(v)),\(js(d["from"] as? String ?? "Another app")),\(js(d["answers"] as? [String: String] ?? [:])))")
         }
     }
 
@@ -349,8 +349,8 @@ extension Controller {
             if let sid = m["sid"] as? String, elsewhere[sid] != nil, Date().timeIntervalSince1970 - (m["at"] as? Double ?? 0) < 12 { continue }
             guard (try? FileManager.default.removeItem(at: file)) != nil else { continue } // another window was quicker
             let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            func answer(_ ok: Bool, _ why: String) {
-                let body: [String: Any] = ["ok": ok, "why": why, "at": ISO8601DateFormatter().string(from: Date())]
+            func answer(_ ok: Bool, _ why: String, _ sid: String = "") {
+                let body: [String: Any] = ["ok": ok, "why": why, "sid": sid, "at": ISO8601DateFormatter().string(from: Date())]
                 if let outData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) {
                     try? outData.write(to: out.appendingPathComponent(id + ".json"), options: .atomic)
                 }
@@ -358,7 +358,7 @@ extension Controller {
             // left over from when the app was closed: never act on it later by surprise
             if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 18 { // the phone gives up after 20 seconds, so never send later than that
                 answer(false, "The Mac app was closed, so this was not sent."); continue }
-            let quiet = ["tune", "open", "stop"].contains { m[$0] as? Bool == true }
+            let quiet = ["tune", "open", "stop", "now", "pin"].contains { m[$0] as? Bool == true }
             let files = (m["files"] as? [String] ?? []).filter { isWord($0) && !$0.contains(".") }
             guard !text.isEmpty || !files.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {
@@ -383,11 +383,31 @@ extension Controller {
                        "mirror": "That chat is running in iTerm or another app on the Mac, so it can only be read here.",
                        "busy": "Claude is still working in that chat. Try again when it stops.",
                        "elsewhere": "This chat is also open in another window or in iTerm on the Mac. Close it there, then send again.",
+                       "failed": "Claude could not start the fork. Try it on the Mac to see why.",
                        "bad": "The Mac does not offer that choice for this chat."]
-            if let what = ["open": "remoteOpen", "stop": "remoteStop"].first(where: { m[$0.key] as? Bool == true })?.value {
+            if let what = ["open": "remoteOpen", "stop": "remoteStop", "now": "remoteNow"].first(where: { m[$0.key] as? Bool == true })?.value {
                 web.callAsyncJavaScript("return App.\(what)(sid, agent)", arguments: ["sid": sid, "agent": m["agent"] as? String ?? ""], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", why[code] ?? "")
+                }
+                continue
+            }
+            if m["pin"] as? Bool == true {
+                web.callAsyncJavaScript("return App.remotePin(sid, on)", arguments: ["sid": sid, "on": m["on"] as? Bool == true], in: nil, in: .page) { result in
+                    let code = (try? result.get()) as? String ?? "closed"
+                    answer(code == "ok", why[code] ?? "")
+                }
+                continue
+            }
+            if m["fork"] as? Bool == true {
+                web.callAsyncJavaScript("return App.remoteForkable(sid)", arguments: ["sid": sid], in: nil, in: .page) { result in
+                    let ready = (try? result.get()) as? [String: Any], code = ready?["code"] as? String ?? "closed"
+                    guard code == "ok" else { return answer(false, why[code] ?? "That did not work.") }
+                    guard let paths = self.bringIn(files, to: ready?["folder"] as? String ?? "") else { return answer(false, "The files could not be copied into this chat's folder.") }
+                    self.web.callAsyncJavaScript("return await App.remoteFork(sid, name, text, files)", arguments: ["sid": sid, "name": m["name"] as? String ?? "", "text": text, "files": paths], in: nil, in: .page) { result in
+                        let made = (try? result.get()) as? [String: Any], code = made?["code"] as? String ?? "failed"
+                        answer(code == "ok", code == "ok" ? "Forked." : why[code] ?? "That did not work.", made?["sid"] as? String ?? "")
+                    }
                 }
                 continue
             }

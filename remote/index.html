@@ -45,6 +45,16 @@
   .srow .grow b { display:block; font-weight:600; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .srow .meta { display:block; color:var(--soft); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .srow.ask { border-color:#4d3f86; }
+  /* a chat in the sidebar, with its three dots */
+  .crow { display:flex; align-items:center; margin:0 0 4px; border-radius:12px; } .crow .srow { flex:1; min-width:0; margin:0; padding-right:2px; }
+  .more { flex:none; width:44px; height:48px; display:grid; place-items:center; border:0; border-radius:12px; background:none; color:var(--soft); } .more:active, .more[aria-expanded=true] { background:var(--card); color:var(--ink); }
+  #menu { position:fixed; z-index:10; min-width:176px; padding:6px; border:1px solid var(--line); border-radius:14px; background:#1d1d28; box-shadow:0 14px 40px rgba(0,0,0,.6); } #menu[hidden] { display:none; }
+  #menu button { display:flex; align-items:center; gap:11px; width:100%; min-height:46px; padding:0 12px; border:0; border-radius:10px; background:none; text-align:left; font-size:15.5px; } #menu button:active { background:var(--line); } #menu svg { flex:none; color:var(--soft); }
+  .all { width:100%; min-height:46px; margin:2px 0 8px; border:1px solid var(--warn); border-radius:12px; background:none; color:var(--warn); font-weight:600; }
+  .full.plan { font:14.5px/1.5 -apple-system,system-ui,sans-serif; } .qs { max-height:44vh; overflow-y:auto; margin:6px 0; } .qs fieldset { border:0; margin:0 0 8px; padding:0; min-width:0; } .qs legend { padding:0 0 6px; font-weight:600; }
+  .qopt { display:flex; gap:11px; align-items:flex-start; min-height:44px; padding:10px 12px; margin:0 0 6px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.25); } .qopt input { flex:none; width:20px; height:20px; margin:1px 0 0; accent-color:var(--accent); } .qopt small { display:block; margin-top:2px; color:var(--soft); font-size:13px; }
+  .fld { width:100%; min-height:46px; margin:5px 0 12px; padding:12px; border:1px solid var(--line); border-radius:12px; background:#15151d; color:var(--ink); font:16px -apple-system,system-ui,sans-serif; }
+  .msg .state button { min-height:36px; margin-left:8px; padding:0 14px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font-size:13.5px; font-weight:600; }
 
   /* the app's sections, each in its own box, above the list of chats */
   #tabs { display:grid; gap:8px; padding:0 12px 14px; margin-bottom:12px; border-bottom:1px solid var(--line); }
@@ -190,6 +200,8 @@
   <div style="padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px"><button class="srow" id="lockRow" style="margin:0" hidden>Lock now</button></div>
 </aside>
 
+<div id="menu" role="menu" hidden></div>
+
 <main id="main"><p class="empty">Loading…</p></main>
 
 <footer id="composer" hidden>
@@ -279,17 +291,38 @@ function drawer(on) {
   $('#drawer').classList.toggle('on', on); $('#scrim').classList.toggle('on', on);
   $('#drawer').setAttribute('aria-hidden', String(!on)); $('#menuBtn').setAttribute('aria-expanded', String(on));
   document.body.style.overflow = on ? 'hidden' : '';
-  if (on) paintDrawer();
+  menu(); if (on) paintDrawer();
+}
+/* the drop-down behind a chat's three dots */
+const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg>', FORK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v-7M12 13C12 9 6 10 6 5M12 13c0-4 6-3 6-8M3.500 7L6 4.500 8.500 7M15.500 7L18 4.500 20.500 7"/></svg>';
+let wants = {}, menuFor = ''; /* pins on their way to the Mac */
+const pinned = sid => wants[sid] ?? data.state.pinned.includes(sid);
+const theChat = sid => data.projects.flatMap(p => p.chats).find(c => c.sid === sid);
+function menu(button) {
+  const m = $('#menu'); document.querySelectorAll('.more[aria-expanded=true]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (!button || menuFor === button.dataset.more) { m.hidden = true; menuFor = ''; return; }
+  menuFor = button.dataset.more; button.setAttribute('aria-expanded', 'true');
+  m.innerHTML = `<button role="menuitem" data-do="pin">${PIN}${pinned(menuFor) ? 'Unpin chat' : 'Pin chat'}</button><button role="menuitem" data-do="fork">${FORK}Fork</button>`; m.hidden = false;
+  const r = button.getBoundingClientRect(); m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; m.style.top = Math.max(8, r.bottom + m.offsetHeight + 8 > innerHeight ? r.top - m.offsetHeight : r.bottom) + 'px';
+  m.querySelector('button').focus({ preventScroll: true });
+}
+async function pin(sid) {
+  const on = !pinned(sid); wants[sid] = on; paintDrawer();
+  let r; try { r = await result((await api('/api/pin', { sid, on })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  if (r.ok) { data.state.pinned = data.state.pinned.filter(x => x !== sid); if (on) data.state.pinned.push(sid); toast(on ? 'Pinned, here and on your Mac.' : 'Unpinned.'); } else toast(r.why || 'The Mac could not pin that.');
+  delete wants[sid]; if ($('#drawer').classList.contains('on')) paintDrawer();
 }
 function paintDrawer() {
   const here = view.name === 'chat' ? view.from : view.name; for (const t of document.querySelectorAll('.tab')) if (t.dataset.go === here) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   const q = $('#find').value.trim().toLowerCase();
   const asks = data.approvals.map(a => `<button class="srow ask" data-jump="home"><span class="grow"><b>${esc(a.title || 'A chat')}</b><span class="meta">Needs you: ${esc(a.text || '')}</span></span></button>`).join('');
+  const row = c => `<div class="crow"><button class="srow ${view.sid === c.sid ? 'on' : ''}" data-sid="${esc(c.sid)}">${dots(c)}<span class="grow"><b>${esc(c.t)}</b><span class="meta">${esc(c.f)} · ${esc(when(c.d))}</span></span>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</button><button class="more" data-more="${esc(c.sid)}" aria-haspopup="menu" aria-expanded="${menuFor === c.sid}" aria-label="More for ${esc(c.t)}"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg></button></div>`;
+  const pins = q ? [] : [...new Set([...data.state.pinned, ...Object.keys(wants)])].filter(pinned).map(theChat).filter(Boolean); /* at the top, and not a second time below */
   const groups = data.projects.map(p => {
-    const list = p.chats.filter(c => !q || `${c.t} ${c.f} ${p.p}`.toLowerCase().includes(q));
-    return list.length ? `<h2>${esc(p.p)}</h2>` + list.map(c => `<button class="srow ${view.sid === c.sid ? 'on' : ''}" data-sid="${esc(c.sid)}">${dots(c)}<span class="grow"><b>${esc(c.t)}</b><span class="meta">${esc(c.f)} · ${esc(when(c.d))}</span></span>${chatInfo(c.sid) ? '<span class="live">open</span>' : ''}</button>`).join('') : '';
+    const list = p.chats.filter(c => !pins.includes(c)).filter(c => !q || `${c.t} ${c.f} ${p.p}`.toLowerCase().includes(q));
+    return list.length ? `<h2>${esc(p.p)}</h2>` + list.map(row).join('') : '';
   }).join('');
-  $('#dlist').innerHTML = (asks && !q ? '<h2>Needs you</h2>' + asks : '') + (groups || '<p class="empty">No chats found.</p>');
+  $('#dlist').innerHTML = (asks && !q ? '<h2>Needs you</h2>' + asks : '') + (pins.length ? '<h2>Pinned</h2>' + pins.map(row).join('') : '') + (groups || (pins.length ? '' : '<p class="empty">No chats found.</p>'));
 }
 function badge() { const n = new Set(data.approvals.map(a => a.sid || a.tab)).size; $('#apprNum').textContent = n; $('#apprNum').hidden = !n; $('#alert').hidden = !(data.approvals.length || data.stalled.length); }
 
@@ -308,9 +341,19 @@ async function refresh() {
   if (view.name === 'appr') paintBoxes();
   if (view.name === 'chat') paintComposer();
 }
-/* all of what Claude wants to do, before the buttons. Too long to show in full: it can only be denied here */
-const request = a => `<div class="soft">${esc(a.quick === false || !a.full ? a.text || '' : (a.text || '').split(':')[0] + ':')}</div>` + (a.quick === false ? '<div class="note">Answer this one on the Mac.</div>'
-  : `${a.full ? `<div class="full">${esc(a.full)}</div>` : ''}${a.cut ? '<div class="note">This is too long to show in full. Allow it on the Mac.</div>' : ''}<div class="row">${a.cut ? '' : '<button class="ok" data-answer="allow">Allow</button>'}<button class="no" data-answer="deny">Deny</button></div>`);
+/* all of what Claude wants to do, before the buttons. A long one starts short: Allow appears once you have opened all of it */
+const wholes = {}, sizeText = n => n.toLocaleString('en-GB') + ' characters';
+function request(a) {
+  const id = a.tab + a.request, cut = a.cut && wholes[id] === undefined, text = wholes[id] ?? a.full;
+  if (a.questions) return view.name !== 'chat' ? `<div class="soft">Claude has a question</div><div class="row"><button class="ok" data-reply="${esc(a.sid)}">Answer</button></div>`
+    : `<div class="qs">${a.questions.map((q, i) => `<fieldset data-q="${i}"><legend>${esc(q.question)}</legend>${(q.options || []).map(o => `<label class="qopt"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${esc(a.request)}${i}" value="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}<input class="fld" data-other placeholder="Or type your own answer"></fieldset>`).join('')}</div><div class="row"><button class="ok" data-answer="answer">Send answer</button><button class="no" data-answer="deny">Skip</button></div><div class="soft"></div>`;
+  return `<div class="soft">${esc(a.plan ? 'Claude has a plan and is waiting for your go-ahead.' : a.quick === false || !a.full ? a.text || '' : (a.text || '').split(':')[0] + ':')}</div>${a.full ? `<div class="full${a.plan ? ' plan' : ''}">${a.plan ? rich(text) : esc(text)}${cut ? '…' : ''}</div>` : ''}`
+    + (cut ? `<button class="all" data-all>Show all ${sizeText(a.size)} to allow it</button>` : a.cut ? `<div class="note">All ${sizeText(a.size)} are shown. Scroll to read them.</div>` : '')
+    + `<div class="row">${cut ? '' : `<button class="ok" data-answer="allow">${a.plan ? 'Approve the plan' : 'Allow'}</button>`}<button class="no" data-answer="deny">${a.plan ? 'Keep planning' : 'Deny'}</button></div>`;
+}
+/* what you have typed stays with its chat until you send it, also when the phone closes the page */
+const drafts = { all: {}, get: k => drafts.all[k] || '', set(k, v) { if (v) drafts.all[k] = v; else delete drafts.all[k]; try { localStorage.setItem('drafts', JSON.stringify(drafts.all)); } catch (e) { /* kept until the page closes */ } } };
+try { drafts.all = JSON.parse(localStorage.getItem('drafts') || '{}') || {}; } catch (e) { /* starts empty */ }
 async function openRecord() {
   drawer(false); sheetKind = 'record'; $('#sheetFind').hidden = true; $('#sheetTitle').textContent = 'Approval record'; $('#sheetBody').innerHTML = '<p class="empty">Loading…</p>'; sheet(true);
   const { list } = await api('/api/record');
@@ -334,7 +377,7 @@ function home() {
 }
 
 /* ---------- approvals: your latest chats as large boxes ---------- */
-const FILTERS = [['recent', 'Recent', 'No chats yet.'], ['needs', 'Needs you', 'Nothing needs you right now.'], ['new', 'New', 'No new messages.'], ['busy', 'Working', 'Claude is not working in any chat.'], ['open', 'Open', 'No chats are open on your Mac.'], ['pinned', 'Pinned', 'No pinned chats. Pin them on your Mac.']];
+const FILTERS = [['recent', 'Recent', 'No chats yet.'], ['needs', 'Needs you', 'Nothing needs you right now.'], ['new', 'New', 'No new messages.'], ['busy', 'Working', 'Claude is not working in any chat.'], ['open', 'Open', 'No chats are open on your Mac.'], ['pinned', 'Pinned', 'No pinned chats. Use the three dots beside a chat in the menu.']];
 let show = { by: 'recent', project: '' }, order = [], said = {}, apprAt = 0, reading = false;
 try { show = { ...show, ...JSON.parse(localStorage.getItem('show') || '{}') }; } catch (e) { /* starts on Recent */ }
 if (!FILTERS.some(f => f[0] === show.by)) show.by = 'recent';
@@ -397,16 +440,17 @@ function approvals(kept) {
 /* what you typed at the bottom goes along to the chat you tap */
 async function openBox(sid) {
   const text = $('#apprBox').value.trim(); apprAt = scrollY; $('#apprBox').value = ''; $('#apprBox').style.height = 'auto';
-  const opening = openChat(sid, 'appr'); if (text) { $('#sayBox').value = text; $('#sayBox').dispatchEvent(new Event('input')); $('#sayBox').focus(); }
+  const opening = openChat(sid, 'appr'); if (text) { $('#sayBox').value = [$('#sayBox').value, text].filter(Boolean).join('\n'); $('#sayBox').dispatchEvent(new Event('input')); $('#sayBox').focus(); }
   await opening;
 }
 
 /* ---------- a chat ---------- */
+const named = {}; /* forks made here, until the Mac lists them */
 async function openChat(sid, from = '') {
   drawer(false); view = { name: 'chat', sid, stamp: 0, from }; topbar(); lastMsgs = ''; askKey = ''; $('#agents').innerHTML = ''; $('#hint').textContent = ''; tray = []; paintTray();
-  $('#composer').hidden = false; $('#sayBox').value = ''; slash();
+  $('#composer').hidden = false; $('#sayBox').value = drafts.get(sid); fit(); slash();
   const t = data.projects.flatMap(p => p.chats).find(c => c.sid === sid) || {}; t.new = 0;
-  $('#headName').textContent = t.t || 'Chat';
+  $('#headName').textContent = t.t || named[sid] || 'Chat';
   main.innerHTML = `<div class="msgs" id="msgs"><p class="empty">Loading…</p></div>`;
   paintComposer();
   await loadMessages(sid, true);
@@ -421,7 +465,7 @@ async function follow() {
     const sid = view.sid, n = await api('/api/now?sid=' + encodeURIComponent(sid));
     if (view.name !== 'chat' || view.sid !== sid) return;
     $('#live').classList.remove('off');
-    if (n.moved) { view.sid = n.moved; view.stamp = 0; for (const p of pending) if (p.sid === sid) p.sid = n.moved; return; } /* the Mac carried the chat on as a copy */
+    if (n.moved) { drafts.set(n.moved, drafts.get(sid)); drafts.set(sid, ''); view.sid = n.moved; view.stamp = 0; for (const p of pending) if (p.sid === sid) p.sid = n.moved; return; } /* the Mac carried the chat on as a copy */
     if (n.chat) { if (!n.chat.busy && view.wasBusy) view.sentAt = 0; view.wasBusy = n.chat.busy; const turned = data.state.chats[sid]?.working !== n.chat.working; data.state.chats[sid] = n.chat; if (turned && $('#drawer').classList.contains('on')) paintDrawer(); }
     data.approvals = [...data.approvals.filter(a => a.sid !== sid), ...n.approvals]; badge();
     if (n.stamp !== view.stamp) { await loadMessages(sid, false); view.stamp = n.stamp; }
@@ -440,10 +484,16 @@ function paintTail() {
   const box = $('#tail'); if (!box) return;
   const info = chatInfo(view.sid), n = view.now || {}, said = view.said || [];
   pending = pending.filter(p => p.sid !== view.sid || !(said.filter(s => s === p.text).length > p.before || (p.sent && Date.now() - p.at > 60000 && !info?.busy)));
+  /* what Claude has not taken yet, whichever device it was typed on; the first in line can be sent now */
+  const line = (info?.waits || []).map(w => ({ text: w.text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '').trim(), names: (w.text.match(/\[Attached files\]\n([\s\S]*)$/)?.[1] || '').split('\n').filter(Boolean).map(f => f.split('/').pop()) }));
+  const rest = pending.filter(p => p.sid === view.sid && !line.some(w => !w.mine && w.text === p.text && (w.mine = true)));
+  const bubble = (p, state, more = '') => `<div class="msg you ${more}"><div class="who">You</div><p>${esc(p.text)}</p>${fileList(p.names)}<div class="state">${state}</div></div>`;
   const html = (info?.ran || []).map(r => `<div class="msg you"><div class="who">You ran</div><div class="gear">! ${esc(r.command)}</div><div class="gear">${r.output === null ? 'Running…' : esc(r.output)}</div></div>`).join('')
-    + pending.filter(p => p.sid === view.sid).map(p => `<div class="msg you ${p.sent ? '' : 'wait'}"><div class="who">You</div><p>${esc(p.text)}</p>${fileList(p.names)}<div class="state">${p.sent ? 'Sent' : 'Sending…'}</div></div>`).join('')
+    + rest.filter(p => p.sent).map(p => bubble(p, 'Sent')).join('')
     + (n.text ? `<div class="msg claude"><div class="who">Claude</div><p>${rich(n.text)}</p></div>` : '')
-    + (working() ? `<div class="now">${esc(n.status || 'Working')}…</div>` : '');
+    + (working() ? `<div class="now">${esc(n.status || 'Working')}…</div>` : '')
+    + line.map((w, i) => bubble(w, 'Waiting for Claude to finish' + (i ? '' : `<button data-now${view.pushing ? ' disabled' : ''}>Send now</button>`))).join('')
+    + rest.filter(p => !p.sent).map(p => bubble(p, 'Sending…', 'wait')).join('');
   if (box.shown === html) return;
   box.innerHTML = html; box.shown = html;
   toEnd();
@@ -652,58 +702,87 @@ async function stop() {
   const r = await result((await api('/api/stop', { sid: view.sid })).id);
   $('#stopBtn').disabled = false; if (r.ok) view.sentAt = 0; toast(r.ok ? 'Stopped.' : r.why || 'The Mac could not stop it.'); await refresh();
 }
+/* stops what Claude is doing, so it starts on the waiting message at once */
+async function sendNow() {
+  const here = view; here.pushing = true; paintTail();
+  let r; try { r = await result((await api('/api/now', { sid: here.sid })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  here.pushing = false; if (r.ok) here.sentAt = Date.now(); else toast(r.why || 'The Mac could not do that.');
+  if (view === here) { paintTail(); follow(); }
+}
 async function send() {
   const text = $('#sayBox').value.trim(), files = tray, here = view;
   if ((!text && !files.length) || sending || view.name !== 'chat' || files.some(f => !f.id)) return;
   const shell = text.startsWith('!'), note = { sid: view.sid, text, names: files.map(f => f.name), at: Date.now(), before: (view.said || []).filter(s => s === text).length };
   sending = true; pending.push(note); if (!shell) view.sentAt = Date.now();
-  $('#hint').textContent = ''; $('#sayBox').value = ''; $('#sayBox').style.height = 'auto'; tray = []; paintTray(); slash(); paintTail(); stuck = true; toEnd();
+  $('#hint').textContent = ''; $('#sayBox').value = ''; drafts.set(note.sid, ''); $('#sayBox').style.height = 'auto'; tray = []; paintTray(); slash(); paintTail(); stuck = true; toEnd();
   let r;
   try { r = await result((await api('/api/say', { sid: note.sid, text, files: files.map(f => f.id) })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
   sending = false;
   if (r.ok) { note.sent = true; if (shell) pending = pending.filter(p => p !== note); else if (view === here) here.sentAt = Date.now(); }
   else { /* nothing is lost: it all goes back in the box, with the reason above it */
     pending = pending.filter(p => p !== note); here.sentAt = 0;
-    if (view === here) { $('#sayBox').value = [text, $('#sayBox').value].filter(Boolean).join('\n'); tray = [...files, ...tray]; paintTray(); $('#hint').textContent = 'Not sent. ' + (r.why || 'The Mac could not take that.'); }
-    else toast('Not sent. ' + (r.why || ''));
+    if (view === here) { $('#sayBox').value = [text, $('#sayBox').value].filter(Boolean).join('\n'); drafts.set(view.sid, $('#sayBox').value); fit(); tray = [...files, ...tray]; paintTray(); $('#hint').textContent = 'Not sent. ' + (r.why || 'The Mac could not take that.'); }
+    else { drafts.set(note.sid, [text, drafts.get(note.sid)].filter(Boolean).join('\n')); toast('Not sent. Your message is still in that chat. ' + (r.why || '')); }
   }
   if (view === here) { paintTail(); paintComposer(); follow(); }
 }
-async function compose() {
-  drawer(false); clearInterval(msgT); view = { name: 'new' }; topbar();
-  $('#composer').hidden = true; sheet(false); $('#headName').textContent = 'New chat';
+async function compose(from) {
+  drawer(false); clearInterval(msgT); view = { name: 'new', fork: from?.sid }; topbar();
+  $('#composer').hidden = true; sheet(false); $('#headName').textContent = from ? 'Fork' : 'New chat';
+  if (from) {
+    main.innerHTML = `<div class="fields"><div class="soft" style="margin:0 0 14px">A separate chat that knows everything said in <b>${esc(from.t)}</b> so far. The original stays as it is.</div><label class="soft" for="name">Name</label><input class="fld" id="name" maxlength="80" value="${esc(from.t)} (fork)"><label class="soft" for="text">First message</label><textarea class="fld" id="text" rows="4" placeholder="What should Claude do in the fork?"></textarea><button class="tbtn" id="newPlus">Add photos or files</button><div id="newTray" class="tray" style="margin-top:8px"></div><div class="row"><button class="ok" id="go">Fork</button></div></div>`;
+    $('#text').value = drafts.get('new' + from.sid); scrollTo(0, 0); return paintTray();
+  }
   const folders = [...new Set(data.projects.flatMap(p => p.chats.map(c => c.cwd)))].filter(Boolean).sort();
   const setups = data.setups.length ? data.setups : data.state.setups;
   main.innerHTML = `<div class="fields"><label class="soft" for="folder">Folder</label><select id="folder" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system,system-ui,sans-serif;margin:5px 0 12px">${folders.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}</select><label class="soft" for="setup">Setup</label><select id="setup" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:0 12px;font:16px -apple-system,system-ui,sans-serif;margin:5px 0 12px">${setups.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><label class="soft" for="text">Message</label><textarea id="text" rows="4" placeholder="What should Claude do?" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#15151d;color:var(--ink);padding:12px;font:16px -apple-system,system-ui,sans-serif;margin-top:5px"></textarea><button class="tbtn" id="newPlus" style="margin-top:10px">Add photos or files</button><div id="newTray" class="tray" style="margin-top:8px"></div><div class="note">Starts in the Mac app, in a folder you already use.</div><div class="row"><button class="ok" id="go">Start</button></div></div>`;
+  $('#text').value = drafts.get('new');
   paintTray();
 }
 async function startNew() {
-  const folder = $('#folder').value, profile = $('#setup').value, text = $('#text').value.trim();
+  const fork = view.fork, here = view, folder = $('#folder')?.value, profile = $('#setup')?.value, name = $('#name')?.value.trim(), text = $('#text').value.trim();
   if (tray.some(f => !f.id && !f.why)) return toast('Still uploading. Try again in a moment.');
   const files = tray.filter(f => f.id).map(f => f.id);
-  if (!text && !files.length) return;
-  $('#go').disabled = true;
-  const sent = await api('/api/new', { folder, profile, text, files });
-  const r = await result(sent.id);
-  if (r.ok === false) { $('#go').disabled = false; return toast(r.why || 'The Mac could not start that.'); }
-  tray = []; paintTray(); home();
+  if (!text && !files.length) return fork ? toast('Type a first message. That is what starts the fork.') : undefined;
+  $('#go').disabled = true; if (fork) $('#go').textContent = 'Forking…';
+  let r; try { r = await result((await api(fork ? '/api/fork' : '/api/new', fork ? { sid: fork, name, text, files } : { folder, profile, text, files })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  if (view !== here) return toast(r.ok ? 'Started on your Mac.' : r.why || 'The Mac could not start that.');
+  if (r.ok === false) { $('#go').disabled = false; $('#go').textContent = fork ? 'Fork' : 'Start'; return toast(r.why || 'The Mac could not start that.'); }
+  drafts.set('new' + (fork || ''), ''); tray = []; paintTray(); if (!r.sid) return home();
+  named[r.sid] = name; openChat(r.sid); refresh();
 }
 
 /* ---------- events ---------- */
 $('#menuBtn').addEventListener('click', () => drawer(!$('#drawer').classList.contains('on')));
 $('#brand').addEventListener('click', home);
-$('#tabs').addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) ({ home, appr: () => approvals(), new: compose, record: openRecord })[t.dataset.go](); });
+$('#tabs').addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) ({ home, appr: () => approvals(), new: () => compose(), record: openRecord })[t.dataset.go](); });
 $('#backBtn').addEventListener('click', () => approvals(true));
 main.addEventListener('change', e => { if (e.target.id !== 'pickProject') return; show.project = e.target.value; e.target.blur(); filter(); });
 function filter() { try { localStorage.setItem('show', JSON.stringify(show)); } catch (e) { /* kept until the page closes */ } paintBoxes(true); scrollTo(0, 0); }
 $('#apprBox').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
 $('#scrim').addEventListener('click', () => drawer(false));
+/* swipe right from the left side to open the menu, and left to close it. A swipe on something that scrolls sideways scrolls that instead. */
+let swipe = null;
+const sideways = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
+addEventListener('touchstart', e => {
+  const f = e.touches[0], open = $('#drawer').classList.contains('on'); swipe = null;
+  if (e.touches.length > 1 || shut || $('#sheet').classList.contains('on') || !open && (f.clientX > 80 || sideways(e.target))) return;
+  swipe = { x: f.clientX, y: f.clientY, open };
+}, { passive: true });
+addEventListener('touchmove', e => {
+  if (!swipe) return; const f = e.touches[0], x = (f.clientX - swipe.x) * (swipe.open ? -1 : 1), y = Math.abs(f.clientY - swipe.y);
+  if (y > 24 && y > x) swipe = null; else if (x > 50 && x > y * 1.5) { const open = swipe.open; swipe = null; $('#sayBox').blur(); drawer(!open); }
+}, { passive: true });
 $('#scrim2').addEventListener('click', () => sheet(false));
-addEventListener('keydown', e => { if (e.key === 'Escape') { drawer(false); sheet(false); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (menuFor) { const b = document.querySelector('.more[aria-expanded=true]'); menu(); return b?.focus(); } drawer(false); sheet(false); } });
 $('#find').addEventListener('input', paintDrawer);
 $('#sheetFind').addEventListener('input', paintSheet);
-$('#newBtn').addEventListener('click', compose);
+$('#newBtn').addEventListener('click', () => compose());
+$('#dlist').addEventListener('scroll', () => menu());
+addEventListener('click', e => { if (menuFor && !e.target.closest('.more,#menu')) { e.stopPropagation(); e.preventDefault(); menu(); } }, true); /* a tap elsewhere only closes the menu */
+$('#menu').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) return; const sid = menuFor; menu(); if (b.dataset.do === 'pin') pin(sid); else compose(theChat(sid)); });
 $('#dlist').addEventListener('click', e => {
+  const dots3 = e.target.closest('[data-more]'); if (dots3) return menu(dots3);
   if (e.target.closest('[data-jump]')) { drawer(false); return home(); }
   const row = e.target.closest('[data-sid]'); if (row) openChat(row.dataset.sid);
 });
@@ -719,17 +798,35 @@ $('#pickFiles').addEventListener('change', e => { addFiles(e.target.files); e.ta
 document.addEventListener('click', e => { if (e.target.id === 'newPlus') return $('#pickFiles').click(); const b = e.target.closest('[data-unfile]'); if (b) { tray = tray.filter((f, i) => i !== +b.dataset.unfile); $('#hint').textContent = ''; paintTray(); } });
 $('#sheetBody').addEventListener('click', e => { const o = e.target.closest('[data-pick]'); if (o) pick(o.dataset.pick, o.dataset.value); });
 async function answerCard(e) {
-  const answer = e.target.closest('[data-answer]');
-  if (answer) {
-    const card = answer.closest('.card'), req = card.querySelector('.req'); view.painted = ''; if (req) req.was = ''; card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = true; });
-    await api('/api/answer', { tab: card.dataset.tab, request: card.dataset.req, v: answer.dataset.answer });
-    card.querySelector('.soft').textContent = answer.dataset.answer === 'allow' ? 'Allowed.' : 'Denied.';
-    setTimeout(refresh, 1500);
+  const card = e.target.closest('.card'), all = e.target.closest('[data-all]'), reply = e.target.closest('[data-reply]'), answer = e.target.closest('[data-answer]');
+  const again = () => { view.painted = ''; askKey = ''; for (const r of document.querySelectorAll('.req')) r.was = ''; };
+  if (reply) { openChat(reply.dataset.reply, view.name === 'appr' ? 'appr' : ''); return true; }
+  if (all) {
+    all.disabled = true; all.textContent = 'Loading…';
+    try { wholes[card.dataset.tab + card.dataset.req] = (await api('/api/request?tab=' + encodeURIComponent(card.dataset.tab) + '&request=' + encodeURIComponent(card.dataset.req))).full; } catch (x) { toast('That request could not be loaded. It may have been answered already.'); }
+    again(); if (view.name === 'home') paintHome(); if (view.name === 'appr') paintBoxes(); if (view.name === 'chat') paintAsk();
     return true;
   }
+  if (!answer) return;
+  const v = answer.dataset.answer, body = { tab: card.dataset.tab, request: card.dataset.req, v };
+  if (v === 'answer') {
+    body.answers = {}; const asked = data.approvals.find(a => a.tab === body.tab && a.request === body.request)?.questions || [];
+    for (const [i, q] of asked.entries()) {
+      const f = card.querySelector(`[data-q="${i}"]`), own = f.querySelector('[data-other]').value.trim(), picked = [...f.querySelectorAll('input:checked')].map(x => x.value); if (own) picked.push(own);
+      if (!picked.length) { toast('Choose or type an answer first.'); return true; }
+      body.answers[q.question] = picked.join(', ');
+    }
+  }
+  view.painted = ''; const req = card.querySelector('.req'); if (req) req.was = ''; card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = true; });
+  try { await api('/api/answer', body); } catch (x) { again(); card.querySelectorAll('[data-answer]').forEach(b => { b.disabled = false; }); toast('Not sent. No connection to your Mac.'); return true; }
+  delete wholes[body.tab + body.request];
+  card.querySelector('.soft').textContent = { allow: 'Allowed.', deny: 'Denied.', answer: 'Answered.' }[v];
+  setTimeout(refresh, 1500);
+  return true;
 }
 $('#askBox').addEventListener('click', answerCard);
 main.addEventListener('click', async e => {
+  if (e.target.closest('[data-now]')) return sendNow();
   if (await answerCard(e)) return;
   const by = e.target.closest('[data-by]'); if (by) { show.by = by.dataset.by; return filter(); }
   if (view.name === 'appr' && e.target.closest('.full,.req .row')) return; /* reading the command, or just missing a button */
@@ -739,8 +836,10 @@ main.addEventListener('click', async e => {
 $('#sayBtn').addEventListener('click', send);
 $('#stopBtn').addEventListener('click', stop);
 $('#slash').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) pick('command', b.dataset.cmd); });
-$('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-$('#sayBox').addEventListener('input', e => { slash(); paintSend(); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
+/* Return starts a new line; only the Send button sends */
+const fit = () => { const b = $('#sayBox'); b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, 120) + 'px'; };
+$('#sayBox').addEventListener('input', e => { drafts.set(view.sid, e.target.value); slash(); paintSend(); fit(); });
+main.addEventListener('input', e => { if (e.target.id === 'text' && view.name === 'new') drafts.set('new' + (view.fork || ''), e.target.value); });
 const comp = new ResizeObserver(() => document.documentElement.style.setProperty('--comp', ($('#composer').offsetHeight || $('#apprFoot').offsetHeight) + 'px')); comp.observe($('#composer')); comp.observe($('#apprFoot'));
 const sizes = new ResizeObserver(toEnd); sizes.observe(main); sizes.observe($('#composer')); addEventListener('resize', toEnd); /* approvals, agents and the keyboard take room too */
 main.addEventListener('click', e => { const s = e.target.closest('summary'); if (s && !s.parentElement.open) stuck = false; }, true); /* opening a step to read it */

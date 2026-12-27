@@ -438,7 +438,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var signIn: Process?
     var terminals: [String: Terminal] = [:]
     var elsewhere: [String: [String: Any]] = [:] // chats other windows are running, and how each is set up
-    var lastRemote: [String: Any] = [:], toldWindows = ""
+    var lastRemote: [String: Any] = [:], toldWindows = "", pins: [String]?
     var chats: [String: Chat] = [:]
     var ready = false, scanning = false
     var router: [String: Any] = [:]
@@ -589,7 +589,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     func load(_ projects: Any) {
         let profiles = shown(setups())
-        let start = "window.CC_DATA=\(js(projects));window.CC_PROFILES=\(js(profiles));window.CC_ROUTER=\(js(router));window.CC_STATE=\(js(readJSON(stateFile) ?? [String: Any]()));"
+        var saved = readJSON(stateFile) as? [String: Any] ?? [:]
+        saved["pinned"] = sharedPins()
+        let start = "window.CC_DATA=\(js(projects));window.CC_PROFILES=\(js(profiles));window.CC_ROUTER=\(js(router));window.CC_STATE=\(js(saved));"
         #if SELFTEST
         let extra = "window.CC_ERRORS=[];addEventListener('error',e=>CC_ERRORS.push(e.message));addEventListener('securitypolicyviolation',e=>CC_ERRORS.push('blocked '+e.violatedDirective));"
         #else
@@ -1015,7 +1017,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     func say(_ tab: String, _ m: [String: Any]) {
         guard let chat = chats[tab], let texts = m["texts"] as? [String], !texts.isEmpty else { return }
         let pictures = (m["pictures"] as? [String] ?? []).prefix(20).compactMap(imageBlock)
-        chat.send(["type": "user", "session_id": "", "parent_tool_use_id": NSNull(), "message": ["role": "user", "content": pictures + texts.map { ["type": "text", "text": $0] }]])
+        var message: [String: Any] = ["type": "user", "session_id": "", "parent_tool_use_id": NSNull(), "message": ["role": "user", "content": pictures + texts.map { ["type": "text", "text": $0] }]]
+        if let id = m["uuid"] as? String, isUUID(id) { message["uuid"] = id } // Claude Code then says when it takes this one
+        chat.send(message)
         if let typed = texts.last(where: { !$0.hasPrefix("<picture-note>") }), typed.hasPrefix("/") { note(typed, m, "slash") }
     }
 
@@ -1060,6 +1064,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     func save(_ m: [String: Any]) {
         guard let key = m["key"] as? String, let text = m["value"] as? String, text.utf8.count < 2_000_000,
               let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) else { return }
+        if key == "pinned", let list = value as? [String] { sharePins(list) }
         var state = readJSON(stateFile) as? [String: Any] ?? [:]
         state[key] = value
         let file = support.appendingPathComponent(stateFile), backup = support.appendingPathComponent(stateFile + ".bak")

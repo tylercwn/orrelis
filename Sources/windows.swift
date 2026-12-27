@@ -18,10 +18,11 @@ extension Controller {
     /// Once a second: which chats are running in another window? The page is only told when that changes.
     func lookAtWindows() {
         guard ready else { return }
+        if let now = readJSON("pinned.json") as? [String], let had = pins, now != had { pins = now; call("App.pins(\(js(now)))") }
         var found: [String: [String: Any]] = [:]
         for window in otherWindows() { for (sid, chat) in window where chat["proc"] as? Bool == true { found[sid] = chat } }
         elsewhere = found
-        let now = js(found.mapValues { chat in chat.filter { ["profile", "model", "effort", "mode", "ultracode"].contains($0.key) } }.sorted { $0.key < $1.key }.map { [$0.key, js($0.value.sorted { $0.key < $1.key }.map { [$0.key, $0.value] })] })
+        let now = js(found.mapValues { chat in chat.filter { ["profile", "model", "effort", "mode", "ultracode", "waits"].contains($0.key) } }.sorted { $0.key < $1.key }.map { [$0.key, js($0.value.sorted { $0.key < $1.key }.map { [$0.key, $0.value] })] })
         guard now != toldWindows else { return }
         toldWindows = now
         shareState()
@@ -37,11 +38,25 @@ extension Controller {
         try? Data(js(data).utf8).write(to: support.appendingPathComponent("remote-state.json"), options: .atomic)
     }
 
+    /// Pinned chats are the same in every window and on the phone. Before 1.5 each window had its own list: those are joined once.
+    func sharedPins() -> [String] {
+        if let list = readJSON("pinned.json") as? [String] { pins = list; return list }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: support.path)) ?? []).filter { $0 == "state.json" || $0.hasPrefix("state-window") && $0.hasSuffix(".json") }.sorted().reversed()
+        var list: [String] = []
+        for file in files { for id in (readJSON(file) as? [String: Any])?["pinned"] as? [String] ?? [] where !list.contains(id) { list.append(id) } }
+        sharePins(list)
+        return list
+    }
+    func sharePins(_ list: [String]) {
+        pins = list
+        try? Data(js(list).utf8).write(to: support.appendingPathComponent("pinned.json"), options: .atomic)
+    }
+
     /// Gives a message, a Stop or a changed setting to the window running the chat, by the same route a phone uses, and reports back how it went.
     func relay(_ m: [String: Any]) {
         guard let n = m["n"] as? String, let sid = m["sid"] as? String, isUUID(sid) else { return }
         let id = String(format: "%016llx", UInt64(Date().timeIntervalSince1970 * 1e9)) + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        var body = m.filter { ["sid", "text", "pics", "before", "stop", "tune", "profile", "model", "effort", "mode", "ultracode"].contains($0.key) }
+        var body = m.filter { ["sid", "text", "pics", "before", "stop", "now", "tune", "profile", "model", "effort", "mode", "ultracode"].contains($0.key) }
         body["id"] = id
         body["at"] = Date().timeIntervalSince1970
         guard drop(body, in: "inbox", as: id) else { return call("App.relayed(\(js(n)),false,'The message could not be passed on.')") }

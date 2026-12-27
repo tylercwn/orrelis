@@ -322,3 +322,7 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .psteps .two2{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 [data-panel=phone] details{border-top:.5px solid var(--hair);padding:10px 2px}[data-panel=phone] summary{cursor:pointer;font-weight:600;font-size:13px}[data-panel=phone] ul{margin:8px 0 2px;padding-left:18px;line-height:1.5}[data-panel=phone] .foot2{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 @media(max-width:760px){.psteps li{grid-template-columns:26px 1fr}.psteps li>:last-child:not(.qr):not(:nth-child(2)){grid-column:2;justify-self:start}}
+
+.waitline{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px;color:var(--soft);font-size:12px}.waitline button{min-height:28px;padding:0 12px;font-size:12px}
+
+.msg.ask pre,.msg.ask .plan{max-height:42vh;overflow:auto}

@@ -45,6 +45,7 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **Steps stay out of the way:** commands and file edits fold into one line, so you read what Claude says. Open the line to see them all.
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat. Type, stop Claude or press Allow in either window.
+- **Send now:** a message you send while Claude is working waits its turn. **Send now** stops the current work and starts on your message at once.
 - **The three dots beside a chat** pin, rename or fork it, start a new chat in the same folder, or open it in Finder or iTerm. A new name is the chat's real name, in Claude Code too.
 - **Connect your phone:** scan a code in **Settings > Phone** to read, reply and approve from anywhere ([how](#your-chats-on-your-phone-over-tailscale)).
 - **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone. While Claude is still working there, a smaller white dot glows in its place. **Settings > Dots** changes the colour of every dot.
@@ -151,7 +152,9 @@ The page starts again whenever Orrelis opens. Add Orrelis to your login items (t
 
 - What the phone can do: tap the **menu button** for the sections (**Home**, **Approvals**, **New chat**, **Approval record**) and every chat, searchable, and the **Orrelis logo** to go home. **Approvals** shows the same boxes and filters as on the Mac. Read any chat, **Allow** or **Deny** waiting requests, send a message or **Stop** a reply. Above the text box are buttons for **setup**, **model**, **effort**, **permissions** and **/ commands**. A new chat, with photos and files if you like, can only start in a folder you already use.
 - Orrelis must be running on the Mac. A chat that is not open there is opened when you first use it from the phone. Only choices the Mac's own pop-up offers are accepted, and switching setup waits while Claude is working.
-- While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. The reply appears as it is written.
+- **Swipe right** from the left side of the screen to open the menu, and left to close it. The **three dots** beside a chat there **pin** or **fork** it. Pinned chats sit at the top, and pins are shared with the Mac.
+- While Claude works, **Send** becomes **Stop**. Start typing and it is Send again; empty the box and Stop returns. A message sent meanwhile waits, with **Send now** to have Claude stop and take it at once. The reply appears as it is written.
+- **Return** starts a new line; only **Send** sends. What you have typed stays with its chat when you leave it.
 - **+** adds photos and files (up to 10, 50 MB each). They are moved into that chat's folder on the Mac and never replace a file: a second `notes.txt` becomes `notes 2.txt`.
 - Helper agents show as small boxes above the text box. Tap one to read what it is doing, or to stop it.
 - Once installed, the page updates itself when a new version of Orrelis opens.
@@ -168,7 +171,7 @@ Choose or change the password in **Settings > Phone**. Once it is set the link a
 - The same page is at `/work`, for a Home Assistant dashboard: **Settings > Dashboards > Add dashboard > Webpage**, with the address from **Copy link** in **Settings > Phone** (it ends in `/work` once a password is set). Home Assistant only shows the page; no chats, commands or passwords are stored in it.
 - Only the Home Assistant address in `homeassistant.json` may show it. If you open Home Assistant by other addresses too, add them to `remote.json`: `"frames": ["http://192.168.1.10:8123"]`, then restart the page.
 - A Home Assistant opened over `https://` cannot show it, because browsers block an `http://` page inside a secure one.
-- Every request shows in full before **Allow**; one too long to show can only be denied there. Each answer is kept in the **Approval record** with its time and device, on the phone and under **Settings > Your data**.
+- You can answer everything from the phone, plans and questions included. A long request starts short: press **Show all** and **Allow** appears, so nothing is approved unread. Each answer is kept in the **Approval record** with its time and device, on the phone and under **Settings > Your data**.
 
 ## For other apps: approvals
 

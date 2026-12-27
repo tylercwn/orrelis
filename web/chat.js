@@ -119,6 +119,16 @@ const ChatView = (() => {
     if (files.length) fetchTiles(el);
     el.said = text.trim(); return el;
   }
+  /* messages Claude has not taken yet, oldest first; the first can be sent now */
+  function waits(t) {
+    t.log.querySelectorAll('.waitline').forEach(e => e.remove());
+    const mine = [...t.log.querySelectorAll(':scope>.you')].reverse(), used = new Set();
+    for (const [i, w] of (t.waits || []).map((w, i) => [i, w]).reverse()) {
+      const el = mine.find(e => !used.has(e) && e.said === w.text.trim()); if (!el) continue; used.add(el);
+      el.insertAdjacentHTML('beforeend', `<div class="waitline"><span>Waiting for Claude to finish</span>${i ? '' : '<button type="button" class="plain" data-now title="Stops what Claude is doing and starts on this">Send now</button>'}</div>`);
+      el.querySelector('[data-now]')?.addEventListener('click', e => { e.target.disabled = true; App.sendNow(t); });
+    }
+  }
   const same = (t, text) => [...t.log.querySelectorAll(':scope>.you')].filter(e => e.said === text.trim()).length;
   function action(t, id, name, input) {
     if (name === 'AskUserQuestion') return t.uses.set(id, put(t, 'act', 'Claude asked you', (input.questions || []).map(q => esc(q.question)).join('<br>')));
@@ -175,7 +185,7 @@ const ChatView = (() => {
     t.log.append(...ran);
     t.sent = (t.sent || []).filter(s => same(t, s.text) <= s.before && Date.now() - s.at < 600000); for (const s of t.sent) you(t, s.text); /* passed to the other window, not in the saved chat yet */
     if (typing && ![...t.log.querySelectorAll('.msg.claude .body')].pop()?.textContent.startsWith(typing.querySelector('.body').textContent)) { t.log.append(typing); t.stream = typing; t.raw = raw; }
-    Agents.ask(t);
+    waits(t); Agents.ask(t);
     if (back === null) t.newest.jump(); else t.log.scrollTop = t.log.scrollHeight - back;
   }
 
@@ -187,11 +197,11 @@ const ChatView = (() => {
       body = (input.questions || []).map((q, i) => `<fieldset data-q="${i}"><legend>${esc(q.question)}</legend>${q.options.map(o => `<label class="opt"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="${id}-${i}" value="${esc(o.label)}"><span><b>${esc(o.label)}</b><span class="soft small">${esc(o.description || '')}</span></span></label>`).join('')}<input class="field" data-other placeholder="Or type your own answer"></fieldset>`).join('');
       buttons = [['answer', 'Send answer', 'primary'], ['deny', 'Skip', 'plain']];
     } else if (name === 'ExitPlanMode') {
-      body = `<p><b>Claude has a plan and is waiting for your go-ahead.</b></p><div class="plan">${md(short(input.plan || ''))}</div>`;
+      body = `<p><b>Claude has a plan and is waiting for your go-ahead.</b></p><div class="plan">${md(input.plan || '')}</div>`;
       buttons = [['allow', 'Approve the plan', 'primary'], ['deny', 'Keep planning', 'plain']];
     } else {
-      const diff = input.old_string !== undefined ? `<pre class="minus">${esc(short(input.old_string))}</pre><pre class="plus">${esc(short(input.new_string))}</pre>` : input.content !== undefined ? `<pre>${esc(short(input.content))}</pre>` : '';
-      body = `<p><b>Claude wants to ${name === 'Bash' ? 'run a command' : 'use ' + esc(req.display_name || name)}.</b> ${esc(req.description || input.description || '')}</p><pre class="what">${esc(short(brief(input)))}</pre>${diff}`;
+      const diff = input.old_string !== undefined ? `<pre class="minus">${esc(input.old_string)}</pre><pre class="plus">${esc(input.new_string)}</pre>` : input.content !== undefined ? `<pre>${esc(input.content)}</pre>` : ''; /* never shortened: you see all of what you allow */
+      body = `<p><b>Claude wants to ${name === 'Bash' ? 'run a command' : 'use ' + esc(req.display_name || name)}.</b> ${esc(req.description || input.description || '')}</p><pre class="what">${esc(brief(input))}</pre>${diff}`;
     }
     const el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `${body}<div class="row2">${buttons.map(([v, label, cls]) => `<button class="${cls}" data-answer="${v}">${label}</button>`).join('')}</div>`);
     t.asks.set(id, { el, req });
@@ -199,12 +209,12 @@ const ChatView = (() => {
     el.scrollIntoView({ block: 'nearest' });
   }
   /* what a waiting question looks like in the sidebar */
-  const LONGEST = 6000; /* the phone shows all of a request, or says it is too long to judge there */
-  const whole = req => { const i = req.input || {}; return req.tool_name === 'Bash' ? String(i.command || '') : i.old_string !== undefined ? `${i.file_path || ''}\n\nTake out:\n${i.old_string}\n\nPut in:\n${i.new_string}` : i.content !== undefined ? `${i.file_path || ''}\n\nWrite:\n${i.content}` : JSON.stringify(i, null, 1); };
-  const waiting = t => [...t.asks].map(([request, { req }]) => ({ tab: t.id, request, sid: t.sid, title: t.title, full: whole(req).slice(0, LONGEST), cut: whole(req).length > LONGEST,
+  const whole = req => { const i = req.input || {}; return req.tool_name === 'ExitPlanMode' ? String(i.plan || '') : req.tool_name === 'Bash' ? String(i.command || '') : i.old_string !== undefined ? `${i.file_path || ''}\n\nTake out:\n${i.old_string}\n\nPut in:\n${i.new_string}` : i.content !== undefined ? `${i.file_path || ''}\n\nWrite:\n${i.content}` : JSON.stringify(i, null, 1); };
+  const waiting = t => [...t.asks].map(([request, { req }]) => ({ tab: t.id, request, sid: t.sid, title: t.title, full: whole(req),
+    ...(req.tool_name === 'AskUserQuestion' ? { questions: req.input?.questions || [] } : req.tool_name === 'ExitPlanMode' ? { plan: true } : {}),
     quick: !['AskUserQuestion', 'ExitPlanMode'].includes(req.tool_name),
     text: req.tool_name === 'AskUserQuestion' ? 'Claude has a question' : req.tool_name === 'ExitPlanMode' ? 'A plan is waiting' : `${req.tool_name === 'Bash' ? 'Run' : req.display_name || req.tool_name}: ${brief(req.input).slice(0, 120)}` }));
-  function decide(t, id, v, from = 'Mac') {
+  function decide(t, id, v, from = 'Mac', given = null) {
     const a = t.asks.get(id); if (!a) return;
     const w = waiting(t).find(x => x.request === id);
     const { el, req } = a, name = req.tool_name, input = req.input || {};
@@ -213,6 +223,7 @@ const ChatView = (() => {
     if (v === 'answer') {
       const answers = {};
       for (const [i, q] of input.questions.entries()) {
+        if (given) { const said = String(given[q.question] || '').trim(); if (!said) return; answers[q.question] = said; continue; } /* answered on the phone */
         const box = el.querySelector(`[data-q="${i}"]`), other = box.querySelector('[data-other]').value.trim(), picked = [...box.querySelectorAll('input:checked')].map(x => x.value);
         if (other) picked.push(other);
         if (!picked.length) return toast('Choose or type an answer first.');
@@ -253,7 +264,7 @@ const ChatView = (() => {
     const a = d.asks?.[0];
     if (t.asked && (t.asked.id !== a?.request || !t.asked.el.isConnected)) { t.asked.el.remove(); t.asked = null; }
     if (a && !t.asked) {
-      const can = a.quick && !a.cut, el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `<p><b>${esc(a.quick ? 'Claude wants to ' + (/^Run:/.test(a.text) ? 'run a command.' : `use ${a.text.split(':')[0]}.`) : a.text + '.')}</b></p>${a.quick ? `<pre class="what">${esc(a.full)}</pre>` : ''}${can ? '<div class="row2"><button class="primary" data-there="allow">Allow</button><button class="plain" data-there="deny">Deny</button></div>' : '<p class="soft">Answer it in the window running this chat.</p>'}`);
+      const can = a.quick, el = put(t, 'ask', '<i class="bang">!</i> Needs your answer', `<p><b>${esc(a.quick ? 'Claude wants to ' + (/^Run:/.test(a.text) ? 'run a command.' : `use ${a.text.split(':')[0]}.`) : a.text + '.')}</b></p>${a.quick ? `<pre class="what">${esc(a.full)}</pre>` : ''}${can ? '<div class="row2"><button class="primary" data-there="allow">Allow</button><button class="plain" data-there="deny">Deny</button></div>' : '<p class="soft">Answer it in the window running this chat.</p>'}`);
       t.asked = { id: a.request, el };
       el.addEventListener('click', e => { const v = e.target.closest('[data-there]')?.dataset.there; if (!v) return; el.querySelectorAll('button').forEach(b => { b.disabled = true; }); host({ op: 'decide', tab: a.tab, request: a.request, v }); });
     }
@@ -533,5 +544,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, where, MODES, EFFORTS };
+  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
 })();

@@ -73,6 +73,40 @@ class PhoneServer(unittest.TestCase):
         self.assertEqual((remote.SUPPORT / "uploads" / got["id"] / "my photo.png").read_bytes(), b"picture")
         self.assertEqual(self.post("/api/upload?name=a.txt", b"")[0], 413)
 
+    def test_pin_and_fork_reach_the_mac_cleaned(self):
+        if type(self) is not PhoneServer:
+            self.skipTest("the password has its own checks")
+        def left(answer):
+            return json.loads((remote.SUPPORT / "inbox" / (answer[1]["id"] + ".json")).read_text())
+        self.assertEqual(self.post("/api/pin", json.dumps({"sid": SID, "on": "yes"}))[0], 400)
+        self.assertEqual(self.post("/api/fork", json.dumps({"sid": SID, "text": " "}))[0], 400)
+        for path in ("/api/pin", "/api/fork", "/api/now"):
+            self.assertEqual(self.post(path, json.dumps({"sid": SID, "on": True, "text": "x"}), "wrong")[0], 401)
+        self.assertIs(left(self.post("/api/pin", json.dumps({"sid": SID, "on": False})))["on"], False)
+        fork = left(self.post("/api/fork", json.dumps({"sid": SID, "name": "A\nB\x1b" + "c" * 200, "text": "go", "files": ["../x"]})))
+        self.assertEqual((fork["name"], fork["files"]), ("AB" + "c" * 78, []))
+        self.assertIs(left(self.post("/api/now", json.dumps({"sid": SID})))["now"], True)
+        for answers, code in (({"Which?": "Blue"}, 200), ({}, 400), ("Blue", 400)):
+            self.assertEqual(self.post("/api/answer", json.dumps({"tab": "t", "request": "r", "v": "answer", "answers": answers}))[0], code)
+        for file in [*(remote.SUPPORT / "inbox").iterdir(), *(remote.SUPPORT / "decisions").iterdir()]:
+            file.unlink()
+
+    def test_long_requests_come_whole_when_asked_for(self):
+        row = {"tab": "t1", "request": "r1", "sid": SID, "full": "x" * 9000 + "end"}
+        remote.SUPPORT.mkdir(parents=True, exist_ok=True)
+        (remote.SUPPORT / "approvals.json").write_text(json.dumps({"list": [row]}))
+        sent = remote.short(row)
+        self.assertEqual((len(sent["full"]), sent["cut"], sent["size"]), (remote.LONGEST, True, 9003))
+        for token, code in (("wrong", 401), ("made-up", 200)):
+            link = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            link.request("GET", "/api/request?tab=t1&request=r1", headers={"X-CM": token, **getattr(self, "headers", {})})
+            answer = link.getresponse()
+            body = json.loads(answer.read())
+            if type(self) is PhoneServer:
+                self.assertEqual(answer.status, code)
+                self.assertEqual(body.get("full", "end")[-3:], "end")
+        (remote.SUPPORT / "approvals.json").unlink()
+
     def test_stop_comes_after_its_message(self):
         ids = []
         for _ in range(10):

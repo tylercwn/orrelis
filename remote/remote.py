@@ -23,6 +23,7 @@ COOKIE = "orrelis"
 OLD_COOKIE = "chatmander"  # phones linked before the app was renamed stay linked
 CACHE = {"projects": None, "at": 0}
 BIGGEST = 50_000_000  # bytes in one photo or file sent from the phone
+LONGEST = 6000  # characters of a request sent before you ask for all of it
 LOCK = SUPPORT / "lock.json"  # the scrambled Work password, written by lock.py
 RECORD = SUPPORT / "approval-record.jsonl"  # every answer to an approval, from any device
 ROUNDS, IDLE, TRIES, WAIT = 600_000, 600, 5, 900  # scrambling rounds, seconds until it locks, wrong tries, seconds shut out
@@ -219,7 +220,7 @@ def now_in(sid):
     file = SUPPORT / "live" / (sid + ".json")
     live = read("live/" + sid + ".json", {}) if file.exists() and time.time() - file.stat().st_mtime < 60 else {}
     return {"text": live.get("text", ""), "status": live.get("status", ""), "stamp": chat_stamp(sid), "chat": chats.get(sid), "moved": moved,
-            "approvals": [a for a in waiting() if a.get("sid") == sid]}
+            "approvals": [short(a) for a in waiting() if a.get("sid") == sid]}
 
 
 def waiting():
@@ -232,6 +233,12 @@ def waiting():
             continue
         found.append(row)
     return found
+
+
+def short(row):
+    """A long request is sent as its beginning and its size; the phone asks for the rest before it offers Allow."""
+    full = str(row.get("full", ""))
+    return {**row, "full": full[:LONGEST], "cut": len(full) > LONGEST, "size": len(full)}
 
 
 def safe_name(name):
@@ -341,7 +348,10 @@ class Handler(BaseHTTPRequestHandler):
             sids = [s for s in params.get("sids", "").split(",") if re.fullmatch(r"[0-9a-fA-F][0-9a-fA-F-]{7,63}", s)][:40]
             return self.send(200, {"tails": tails(sids)}) if sids else self.send(400, {"error": "sids"})
         if path == "/api/approvals":
-            return self.send(200, {"list": waiting()})
+            return self.send(200, {"list": [short(row) for row in waiting()]})
+        if path == "/api/request":
+            row = next((r for r in waiting() if r.get("tab") == params.get("tab") and r.get("request") == params.get("request")), None)
+            return self.send(200, {"full": row["full"]}) if row else self.send(404, {"error": "answered"})
         if path == "/api/stalled":
             return self.send(200, read("stalled.json", {"list": []}))
         if path == "/api/setups":
@@ -436,7 +446,20 @@ class Handler(BaseHTTPRequestHandler):
             if not sid or not patch:
                 return self.send(400, {"error": "empty"})
             return self.send(200, {"id": put("inbox", {"tune": True, "sid": sid, **patch, "at": time.time()})})
-        if self.path in ("/api/open", "/api/stop"):
+        if self.path == "/api/pin":
+            sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
+            if not sid or not isinstance(body.get("on"), bool):
+                return self.send(400, {"error": "pin"})
+            return self.send(200, {"id": put("inbox", {"pin": True, "sid": sid, "on": body["on"], "at": time.time()})})
+        if self.path == "/api/fork":
+            sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
+            text = str(body.get("text", ""))[:8000]
+            name = "".join(c for c in str(body.get("name", "")) if c.isprintable()).strip()[:80]
+            files = [f for f in body.get("files") or [] if re.fullmatch(r"[0-9a-f]{32}", str(f))][:10]
+            if not (text.strip() or files) or not sid:
+                return self.send(400, {"error": "empty"})
+            return self.send(200, {"id": put("inbox", {"fork": True, "sid": sid, "name": name, "text": text, "files": files, "at": time.time()})})
+        if self.path in ("/api/open", "/api/stop", "/api/now"):
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             if not sid:
                 return self.send(400, {"error": "sid"})
@@ -444,9 +467,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"id": put("inbox", {self.path[5:]: True, "sid": sid, "agent": agent, "at": time.time()})})
         if self.path == "/api/answer":
             v = body.get("v")
-            if v not in ("allow", "deny") or not body.get("tab") or not body.get("request"):
+            answers = body.get("answers")
+            told = isinstance(answers, dict) and 0 < len(answers) <= 10
+            if v not in ("allow", "deny") and not (v == "answer" and told) or not body.get("tab") or not body.get("request"):
                 return self.send(400, {"error": "bad answer"})
-            put("decisions", {"tab": body["tab"], "request": body["request"], "v": v, "from": self.device()})
+            extra = {"answers": {str(q)[:2000]: str(a)[:4000] for q, a in answers.items()}} if v == "answer" else {}
+            put("decisions", {**extra, "tab": body["tab"], "request": body["request"], "v": v, "from": self.device()})
             return self.send(200, {"ok": True})
         return self.send(404, {"error": "not found"})
 
