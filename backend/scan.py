@@ -20,7 +20,7 @@ CHATS = Path(os.environ.get("CC_PROJECTS") or Path.home() / ".claude/projects")
 ROUTER = Path(os.environ.get("CC_ROUTER") or Path.home() / ".claude-code-router/profiles")
 CMDS = APP / "chat-commands"
 SEEN = Path(os.environ.get("CC_SEEN") or APP / "seen")  # one empty file per chat; its date is when you last looked at it
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 KINDS = {"e": {"Edit", "Write", "MultiEdit", "NotebookEdit"}, "r": {"Bash"}, "w": {"WebSearch", "WebFetch"}, "a": {"Agent", "Task", "Workflow"}}
 
 # the two ways a chat can drive Google Chrome, told apart by the names of the tools it calls
@@ -93,7 +93,7 @@ def browser_tab(state, content):
 
 def take(state, record):
     """Fold one line of a chat file into what we know about that chat."""
-    state["cwd"] = state["cwd"] or record.get("cwd")
+    state["cwd"] = record.get("relocatedCwd") or state["cwd"] or record.get("cwd")  # /cd moves a chat to another folder
     state["custom"] = record.get("customTitle") or state["custom"]
     state["auto"] = record.get("aiTitle") or record.get("summary") or state["auto"]
     kind = record.get("type")

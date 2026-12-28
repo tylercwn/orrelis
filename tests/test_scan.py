@@ -107,6 +107,16 @@ class Reading(unittest.TestCase):
         self.assertEqual({k: scan.last_words(chat)[k] for k in ("by", "text", "you")}, {"by": "claude", "text": "All **done**", "you": "my key is [key hidden]"})
 
 
+class Moved(unittest.TestCase):
+    """A chat moved with /cd belongs to its new folder, also after more is said."""
+
+    def test_moved_chat(self):
+        state = scan.blank_state()
+        for record in (line("user", "hello"), json.dumps({"type": "relocated", "relocatedCwd": "/Users/x/Work/New"}), line("user", "more")):
+            scan.take(state, json.loads(record))
+        self.assertEqual(state["cwd"], "/Users/x/Work/New")
+
+
 class Helpers(unittest.TestCase):
     """What a helper agent did is found by the step that started it, and read on from where the reader stopped."""
 
