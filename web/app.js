@@ -544,7 +544,7 @@ const App = (() => {
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
     const t = tabs.get(active); if (t?.kind === 'chat' && fronted()) usage(t);
     if (grown || homeless) { Folders.settle(grown, homeless); changed = true; }
-    else if (added) rebuild(); else if (changed) sum(ROOT);
+    else if (added) { rebuild(); layout(); } else if (changed) sum(ROOT);
     if (changed) { drawNav(); if (quiet()) { if (!['cmds', 'term', 'appr'].includes(S.view)) render(); } }
     Approvals.scanned(); Approvals.paint();
   }

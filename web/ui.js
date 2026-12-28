@@ -224,14 +224,15 @@ function rebuild(){ const keep=new Set(REAL.map(n=>n.id));
 
 /* folders were added, renamed, moved or taken away: grow the whole map again, keeping your place in it */
 function regrow(swap=x=>x){
-  const was=new Map([...NODES.values()].map(n=>[swap(n.id),n])), at=swap(AT.id), in_=open&&swap(open.id); if(S.sel) S.sel=swap(S.sel); if(S.peek) S.peek=swap(S.peek);
+  const was=new Map([...NODES.values()].map(n=>[swap(n.id),n])), at=swap(AT.id), in_=open&&swap(open.id), called=naming&&swap(naming.id); if(S.sel) S.sel=swap(S.sel); if(S.peek) S.peek=swap(S.peek);
   for(const [id,n] of NODES) if(n!==ROOT){ n.el?.remove(); NODES.delete(id); }
   ROOT.kids=[]; ROOT.chats=[]; REAL.length=1; for(const o of [NODE_OF,guessed]) for(const k in o) delete o[k];
   projects.flatMap(p=>p.chats).forEach(plant); for(const a of FOLDERS.added) grow(a.f);
   rebuild();
   for(const n of NODES.values()){ const o=was.get(n.id); if(o&&o!==n) Object.assign(n,{x:o.x,y:o.y,tx:o.tx,ty:o.ty,sx:o.sx,sy:o.sy,k:o.k,ph:o.ph}); }
-  open=NODES.get(in_)||null; if(open&&!open.chats.length) open=null; AT=NODES.get(at)||ROOT; hover=scrub=drag=carry=naming=null; PAST.length=PASTD.length=0;
-  if(S.sel?.startsWith('d:')&&!NODES.has(S.sel)) S.sel=ROOT.id; }
+  open=NODES.get(in_)||null; if(open&&!open.chats.length) open=null; AT=NODES.get(at)||ROOT; hover=scrub=drag=carry=null; naming=NODES.get(called)||null; if(!naming) $('#nameBox').hidden=true; PAST.length=PASTD.length=0;
+  if(S.sel?.startsWith('d:')&&!NODES.has(S.sel)) S.sel=ROOT.id;
+  layout(); /* the new folders need their sizes before the next frame: while you edit, nothing else draws them again */ }
 
 /* ----- the shape: every folder sits directly above the folder it lives in, A to Z. A crowded folder is a side list until you go into it. ----- */
 const FAN=10, HGAP=4, STEP=18, IND=22, GAPS=20;
