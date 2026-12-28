@@ -1,4 +1,4 @@
-/* Web links in chats. Click: a window on the right. Control-click or right-click: there, your browser, or copy. */
+/* Web links in chats. Click: a window on the right, or your browser if Settings says so. Control-click or right-click: either one, or copy. */
 const Links = (() => {
   const URLS = /(?:https?:\/\/|www\.)[^\s<>"'`|\\]+/gi;
   // a sentence's full stop or closing bracket is not part of the address
@@ -24,7 +24,7 @@ const Links = (() => {
   let menu = null, list = [], usual = '';
   const name = () => list.find(b => b.id === prefs().browser)?.name || usual || 'your browser';
   const shut = () => { menu?.remove(); menu = null; };
-  document.addEventListener('click', e => { const a = link(e); if (!a) return; e.preventDefault(); if (!e.ctrlKey) host({ op: 'link', url: a.href }); }); /* control-click only opens the menu */
+  document.addEventListener('click', e => { const a = link(e); if (!a) return; e.preventDefault(); if (!e.ctrlKey) host({ op: prefs().links === 'browser' ? 'outside' : 'link', url: a.href }); }); /* control-click only opens the menu */
   document.addEventListener('contextmenu', e => {
     shut(); const a = link(e); if (!a) return; e.preventDefault();
     menu = document.createElement('div'); menu.className = 'linkmenu'; menu.setAttribute('role', 'menu');
@@ -49,7 +49,7 @@ const Links = (() => {
     browsers(found, own) {
       list = found; usual = own; const pick = prefs().browser, gone = pick && !list.some(b => b.id === pick);
       $('#sBrowser').innerHTML = `<option value="">Your Mac’s usual browser${usual ? ` (${esc(usual)})` : ''}</option>` + list.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('') + (gone ? `<option value="${esc(pick)}">Not on this Mac any more</option>` : '');
-      $('#sBrowser').value = pick;
+      $('#sBrowser').value = pick; $('#sLinks').value = prefs().links;
     },
   };
 })();

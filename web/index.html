@@ -511,8 +511,9 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
       <label>Spacing<select id="sDensity"><option value="cosy">Comfortable</option><option value="compact">Compact</option></select></label>
       <label>Graph motion<input type="range" id="sMotion" min="0" max="1" step="0.25"></label>
       <label>Open the app on<select id="sView"><option value="graph">Graph</option><option value="appr">Approvals</option><option value="grid">Grid</option></select></label>
-      <label>Open links outside the app with<select id="sBrowser"></select></label>
-      <p class="soft small">Clicking a link in a chat still opens it inside Orrelis. Control-click a link to choose.</p></section>
+      <label>Clicking a link in a chat opens it<select id="sLinks"><option value="app">In Orrelis, beside the chat</option><option value="browser">In your browser</option></select></label>
+      <label>Browser to use<select id="sBrowser"></select></label>
+      <p class="soft small">Control-click a link to choose the other way just once.</p></section>
     <section data-panel="chat"><h3>Chat</h3>
       <div class="seg"><button type="button" data-sub-go="look">Colours and text</button><button type="button" data-sub-go="model">Model and behaviour</button></div>
       <div data-subpanel="look" class="stack"><div id="chatColours"></div><div id="chatSizes" class="two"></div><button type="button" class="plain" id="cReset">Reset colours and text</button></div>

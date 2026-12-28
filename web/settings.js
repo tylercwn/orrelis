@@ -109,6 +109,7 @@ const Settings = (() => {
     else if (el.id === 'mMode') store.set('mode', el.value);
     else if (el.id === 'mSend') setPref('send', el.value);
     else if (el.id === 'sBrowser') { setPref('browser', el.value); Links.ask(); }
+    else if (el.id === 'sLinks') setPref('links', el.value);
     else if (el.id === 'pinSync') { syncPins(el.checked); paint(); $('#pinSync').focus(); }
     else if (el.id === 'sTerm') setPref('termSize', +el.value);
     else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
