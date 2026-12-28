@@ -752,6 +752,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "rename":
             if let chat = chats[tab], let sid = m["sid"] as? String { chat.sid = sid } // a fork has its own id once it starts
             rename(m["sid"] as? String ?? "", m["name"] as? String ?? "")
+        case "fork": fork(m)
         case "browsertab": showTab(m["id"] as? String ?? "", m["page"] as? String ?? "")
         case "account": account()
         case "signin": signInToClaude()
@@ -890,6 +891,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         }
     }
 
+    /// Which setup's own folder a setup keeps its chats in. Empty means the usual one.
+    func storeOf(_ id: String) -> String {
+        let setup = ((readJSON("profiles.json") as? [[String: Any]]) ?? []).first { $0["id"] as? String == id }
+        return setup?["store"] as? String ?? ((setup?["sharesChats"] as? Bool) == false ? id : "")
+    }
+
     struct Launch { let folder, command, display, title, sid, profile: String; let args: [String] }
 
     /// Turns a request from the screens into a command. Only a known setup, a real folder and a proper chat id get through.
@@ -898,8 +905,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         guard let id = m["profile"] as? String, let command = profiles.first(where: { $0["id"] as? String == id })?["command"] as? String else { return nil }
         let folder = expanded(m["folder"] as? String ?? "")
         guard clean(folder, 2000) == folder, isFolder(folder) else { return nil }
-        let setup = profiles.first(where: { $0["id"] as? String == id })
-        let store = setup?["store"] as? String ?? ((setup?["sharesChats"] as? Bool) == false ? id : "")
+        let store = storeOf(id)
         var args: [String], sid: String
         if let old = m["resume"] as? String, isUUID(old) {
             sid = old

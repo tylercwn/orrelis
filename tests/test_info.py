@@ -55,5 +55,24 @@ class Info(unittest.TestCase):
         self.assertNotIn(SECRET, json.dumps(got))
 
 
+class Fork(unittest.TestCase):
+    def test_a_fork_is_a_separate_named_chat(self):
+        old, new = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+        source, target = TMP / "a" / f"{old}.jsonl", TMP / "b" / f"{new}.jsonl"
+        source.parent.mkdir()
+        rows = [{"type": "queue-operation", "sessionId": old}, {"type": "user", "sessionId": old, "message": {"content": f'see "sessionId":"{old}"'}},
+                {"type": "bridge-session", "sessionId": old}, {"type": "assistant", "sessionId": old, "session_id": old}]
+        source.write_text("\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + '\n{"type":"assistant","half')
+        before = source.read_bytes()
+        self.assertEqual(info.fork(str(source), str(target), "My – fork"), {"ok": True})
+        got = [json.loads(line) for line in target.read_text().splitlines()]
+        self.assertEqual([g["type"] for g in got], ["user", "assistant", "custom-title"])
+        self.assertEqual({g["sessionId"] for g in got} | {got[1]["session_id"]}, {new})
+        self.assertIn(old, got[0]["message"]["content"])  # what was said is left as it was
+        self.assertEqual((got[2]["customTitle"], source.read_bytes()), ("My – fork", before))
+        with self.assertRaises(FileExistsError):
+            info.fork(str(source), str(target), "Again")
+        self.assertEqual([p.name for p in target.parent.iterdir()], [target.name])
+
 if __name__ == "__main__":
     unittest.main()

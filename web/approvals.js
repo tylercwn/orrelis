@@ -11,10 +11,10 @@ const Approvals = (() => {
 
   /* ----- which chats, and in what order ----- */
   function items() {
-    const waiting = App.asking(), open = App.all(), byId = new Map(open.filter(t => !t.fork && t.sid).map(t => [t.sid, t]));
+    const waiting = App.asking(), open = App.all(), byId = new Map(open.filter(t => t.sid).map(t => [t.sid, t]));
     const one = (c, t) => ({ c, t, sid: c?.sid || t.sid, tab: t?.id, title: c?.t || t.title, asks: t ? waiting.filter(a => a.tab === t.id) : [],
       busy: c ? App.working(c.sid) : !!t.busy, time: Math.max(c ? at - c.d * 864e5 : 0, t?.lastAt || 0) });
-    const unsaved = open.filter(t => t.kind === 'chat' && !C['c' + t.sid] && (t.proc || t.saved && !t.fork || t.asks.size)); /* not read from disk yet */
+    const unsaved = open.filter(t => t.kind === 'chat' && !C['c' + t.sid] && (t.proc || t.saved || t.asks.size)); /* not read from disk yet */
     return [...ALL.map(c => one(c, byId.get(c.sid))), ...unsaved.map(t => one(null, t))].sort((a, b) => b.time - a.time);
   }
   const fits = { recent: () => true, needs: i => i.asks.length || i.c && !i.busy && needsYou(i.c), new: i => i.c?.new, busy: i => i.busy, open: i => i.t, pinned: i => i.c && isPinned(i.c.id) };

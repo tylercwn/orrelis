@@ -48,7 +48,7 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat. Type, stop Claude or press Allow in either window.
 - **Send now:** a message you send while Claude is working waits its turn. **Send now** stops the current work and starts on your message at once.
-- **The three dots beside a chat** pin, rename or fork it, start a new chat in the same folder, or open it in Finder or iTerm. A new name is the chat's real name, in Claude Code too.
+- **The three dots beside a chat** pin, rename or fork it, start a new chat in the same folder, or open it in Finder or iTerm. A new name is the chat's real name, in Claude Code too. A fork is a separate chat as soon as you name it: it opens at once, sits beside the original in the sidebar, and leaves the original alone.
 - **Connect your phone:** scan a code in **Settings > Phone** to read, reply and approve from anywhere ([how](#your-chats-on-your-phone-over-tailscale)).
 - **See what is new:** a purple dot beside a chat means Claude has written something you have not looked at. Opening the chat clears it in every window and on your phone. While Claude is still working there, a smaller white dot glows in its place. **Settings > Dots** changes the colour of every dot.
 - **See who is using Chrome:** an orange dot beside a chat means it used the Claude Chrome extension in the last day, a red one the Playwright extension. Click it to jump to that tab.

@@ -904,7 +904,7 @@ async function compose(from) {
   drawer(false); clearInterval(msgT); view = { name: 'new', fork: from?.sid }; topbar();
   $('#composer').hidden = true; sheet(false); $('#headName').textContent = from ? 'Fork' : 'New chat';
   if (from) {
-    main.innerHTML = `<div class="fields"><div class="soft" style="margin:0 0 14px">A separate chat that knows everything said in <b>${esc(from.t)}</b> so far. The original stays as it is.</div><label class="soft" for="name">Name</label><input class="fld" id="name" maxlength="80" value="${esc(from.t)} (fork)"><label class="soft" for="text">First message</label><textarea class="fld" id="text" rows="4" placeholder="What should Claude do in the fork?"></textarea><button class="tbtn" id="newPlus">Add photos or files</button><div id="newTray" class="tray" style="margin-top:8px"></div><div class="row"><button class="ok" id="go">Fork</button></div></div>`;
+    main.innerHTML = `<div class="fields"><div class="soft" style="margin:0 0 14px">A separate chat that knows everything said in <b>${esc(from.t)}</b> so far. The original stays as it is.</div><label class="soft" for="name">Name</label><input class="fld" id="name" maxlength="80" value="${esc(from.t)} (fork)"><label class="soft" for="text">First message, if you have one</label><textarea class="fld" id="text" rows="4" placeholder="What should Claude do in the fork?"></textarea><button class="tbtn" id="newPlus">Add photos or files</button><div id="newTray" class="tray" style="margin-top:8px"></div><div class="row"><button class="ok" id="go">Fork</button></div></div>`;
     $('#text').value = drafts.get('new' + from.sid); scrollTo(0, 0); return paintTray();
   }
   const folders = [...new Set(data.projects.flatMap(p => p.chats.map(c => c.cwd)))].filter(Boolean).sort();
@@ -917,7 +917,7 @@ async function startNew() {
   const fork = view.fork, here = view, folder = $('#folder')?.value, profile = $('#setup')?.value, name = $('#name')?.value.trim(), text = $('#text').value.trim();
   if (tray.some(f => !f.id && !f.why)) return toast('Still uploading. Try again in a moment.');
   const files = tray.filter(f => f.id).map(f => f.id);
-  if (!text && !files.length) return fork ? toast('Type a first message. That is what starts the fork.') : undefined;
+  if (!text && !files.length && !fork) return;
   $('#go').disabled = true; if (fork) $('#go').textContent = 'Forking…';
   let r; try { r = await result((await api(fork ? '/api/fork' : '/api/new', fork ? { sid: fork, name, text, files } : { folder, profile, text, files })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
   if (view !== here) return toast(r.ok ? 'Started on your Mac.' : r.why || 'The Mac could not start that.');

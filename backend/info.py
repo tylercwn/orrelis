@@ -179,6 +179,36 @@ def claude_facts():
             "models": got.get("initialize", {}).get("models") or []}
 
 
+TALK = {"user", "assistant", "attachment", "system", "relocated", "data-flow-records", "data-flow-incomplete", "derived-from"}
+
+
+def fork(source, target, name):
+    """Writes everything said in one chat into a new chat file with its own id and name. The original is only read."""
+    old, new = (re.search(r"([0-9a-fA-F-]{36})\.jsonl$", p).group(1).encode() for p in (source, target))
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    part, said = target + ".part", False
+    try:
+        with open(source, "rb") as chat, open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as copy:
+            for line in chat:
+                try:
+                    kind = json.loads(line).get("type")
+                except (ValueError, AttributeError):
+                    continue  # the original is being written to right now
+                if kind not in TALK:
+                    continue  # queued messages, links to other devices and running costs belong to the original
+                said = said or kind == "user"
+                for key in (b"sessionId", b"session_id"):
+                    line = line.replace(b'"%s":"%s"' % (key, old), b'"%s":"%s"' % (key, new))
+                copy.write(line.rstrip(b"\n") + b"\n")
+            copy.write(json.dumps({"type": "custom-title", "customTitle": name, "sessionId": new.decode()}, ensure_ascii=False).encode() + b"\n")
+        if said:
+            os.link(part, target)  # never replaces a chat that is already there
+        return {"ok": said}
+    finally:
+        if os.path.exists(part):
+            os.unlink(part)
+
+
 def main(argv):
     options = dict(zip(argv[1::2], argv[2::2]))
     what = argv[0] if argv else ""
@@ -190,6 +220,8 @@ def main(argv):
         result = spend(options.get("--client", ""))
     elif what == "balance":
         result = balance(options.get("--provider", ""))
+    elif what == "fork":
+        result = fork(options["--from"], options["--to"], options["--name"])
     elif what == "claude":
         result = claude_facts()
     else:

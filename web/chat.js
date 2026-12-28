@@ -250,7 +250,7 @@ const ChatView = (() => {
   const type = t => { if (t.stream) t.stream.querySelector('.body').innerHTML = md(t.raw); };
   /* another window showing this chat reads the reply as it is written */
   function share(t, text, status, done) {
-    if (t.side || !t.sid || t.mirror || t.fork) return;
+    if (t.side || !t.sid || t.mirror) return;
     clearTimeout(t.sharing);
     const send = () => { t.shared = Date.now(); host({ op: 'live', sid: t.sid, text, status: status || '', done: !!done }); };
     if (done || Date.now() - (t.shared || 0) > 300) send(); else t.sharing = setTimeout(send, 300);
@@ -465,7 +465,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     /* measuring needs the box small for a moment; the space it sits in is held still meanwhile, or the chat above would jump with every key */
     const grow = () => { const foot = t.el.querySelector('.cfoot'); foot.style.height = foot.offsetHeight + 'px'; t.box.style.height = 'auto'; const h = Math.min(t.box.scrollHeight, 180); t.box.style.height = h + 'px'; foot.style.height = ''; };
     /* what you type is kept as you type, so nothing is lost when the app closes */
-    let keepT; const keep = () => { clearTimeout(keepT); if (t.fork) return; /* an unsent fork must not touch the original's draft */ const all = store.get('drafts', {}); if (t.box.value.trim()) all[t.sid] = t.box.value; else delete all[t.sid]; store.set('drafts', all); };
+    let keepT; const keep = () => { clearTimeout(keepT); const all = store.get('drafts', {}); if (t.box.value.trim()) all[t.sid] = t.box.value; else delete all[t.sid]; store.set('drafts', all); };
     addEventListener('pagehide', keep);
     const clear = () => { t.box.value = ''; grow(); hint.hidden = true; t.box.classList.remove('bangmode'); keep(); };
     const go = () => {

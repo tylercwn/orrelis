@@ -103,6 +103,21 @@ extension Controller {
     // MARK: - renaming a chat
 
     /// Gives the chat its new name in Claude Code itself, the way /rename does: one line added to the end of its file.
+    /// A fork is a real chat from the start: a copy with its own id and name, kept where the chosen setup looks for its chats.
+    func fork(_ m: [String: Any]) {
+        guard let sid = m["sid"] as? String, isUUID(sid), let to = m["to"] as? String, isUUID(to) else { return }
+        let name = clean(m["name"] as? String ?? "", 120).trimmingCharacters(in: .whitespaces), store = storeOf(m["profile"] as? String ?? "")
+        DispatchQueue.global(qos: .userInitiated).async {
+            var made = false
+            if let from = chatFile(sid), !name.isEmpty, store.isEmpty || isWord(store) {
+                let folder = URL(fileURLWithPath: from.path).deletingLastPathComponent()
+                let root = store == from.store ? folder.deletingLastPathComponent().path : store.isEmpty ? home + "/.claude/projects" : "\(home)/.claude-code-router/profiles/\(store)/claude/projects"
+                made = (facts(["fork", "--from", from.path, "--to", "\(root)/\(folder.lastPathComponent)/\(to).jsonl", "--name", name]) as? [String: Any])?["ok"] as? Bool == true
+            }
+            DispatchQueue.main.async { self.call("App.forked(\(js(to)),\(made))"); if made { self.rescan() } }
+        }
+    }
+
     func rename(_ sid: String, _ wanted: String) {
         let name = clean(wanted, 120).trimmingCharacters(in: .whitespaces)
         guard isUUID(sid), !name.isEmpty else { return }

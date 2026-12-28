@@ -358,7 +358,7 @@ extension Controller {
             // left over from when the app was closed: never act on it later by surprise
             if let at = m["at"] as? Double, Date().timeIntervalSince1970 - at > 18 { // the phone gives up after 20 seconds, so never send later than that
                 answer(false, "The Mac app was closed, so this was not sent."); continue }
-            let quiet = ["tune", "open", "stop", "now", "pin", "halt"].contains { m[$0] as? Bool == true }
+            let quiet = ["tune", "open", "stop", "now", "pin", "halt", "fork"].contains { m[$0] as? Bool == true }
             let files = (m["files"] as? [String] ?? []).filter { isWord($0) && !$0.contains(".") }
             guard !text.isEmpty || !files.isEmpty || quiet else { answer(false, "Nothing to send."); continue }
             if m["new"] as? Bool == true {

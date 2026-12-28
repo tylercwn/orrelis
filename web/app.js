@@ -18,7 +18,7 @@ const App = (() => {
   /* new and reopened chats start in Auto (changeable in Settings). One provider tested never replied in Auto, so it is left out. */
   const startMode = (profile, model) => { const mode = store.get('mode', 'auto'); return mode === 'auto' && providerOf({ profile, model: model ?? defaults(profile).model }).startsWith('unjailed') ? '' : mode; };
 
-  const remoteTab = sid => [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid && !x.fork);
+  const remoteTab = sid => [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
   function askingList() { return [...tabs.values()].filter(t => t.kind === 'chat').flatMap(ChatView.waiting); }
 
   /* ----- tabs ----- */
@@ -82,7 +82,7 @@ const App = (() => {
   addEventListener('focus', () => { look(); drawNav(); });
 
   /* a chat running in this window knows best; for the rest, what Claude Code says about it */
-  const working = sid => { const t = [...tabs.values()].find(x => x.sid === sid && x.proc && !x.fork); return t ? !!t.busy : chatFor(sid)?.live === 'busy'; };
+  const working = sid => { const t = [...tabs.values()].find(x => x.sid === sid && x.proc); return t ? !!t.busy : chatFor(sid)?.live === 'busy'; };
   const redraw = () => { if (['graph', 'tree', 'grid'].includes(S.view) && quiet()) render(); };
 
   let publishT = 0;
@@ -122,11 +122,11 @@ const App = (() => {
   /* the chat screen: history is read straight from disk; Claude is only started when you send something */
   function talk(info) {
     /* a saved chat that is running somewhere else opens here as a mirror: it catches up by itself, and what you type goes to the window running it */
-    const c = info.sid && !info.fresh && !info.fork ? chatFor(info.sid) : null;
+    const c = info.sid && !info.fresh ? chatFor(info.sid) : null;
     const mirror = !!c && elsewhere(info.sid);
     const t = tab({ pending: [], proc: false, busy: false, saved: !info.fresh, limit: 300, total: 0, ...defaults(info.profile), ...info, mirror, mode: info.mode || startMode(info.profile, info.model) }, 'chat');
     ChatView.mount(t); draw(); usage(t);
-    const kept = info.fork ? '' : store.get('drafts', {})[t.sid];
+    const kept = store.get('drafts', {})[t.sid];
     if (info.draft || kept) { t.box.value = info.draft || kept; t.box.dispatchEvent(new Event('input')); }
     if (mirror) ChatView.where(t, away[t.sid] ? 'window' : 'app');
     if (t.fresh) ChatView.note(t, info.draft ? 'Check the message below, then press Send.' : 'New chat. Type your first message below.');
@@ -137,7 +137,7 @@ const App = (() => {
   function ensure(t) {
     if (t.proc) return;
     t.proc = true; t.total = 0;
-    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, fork: !!t.fork, model: t.model, effort: t.effort, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
+    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, model: t.model, effort: t.effort, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
   }
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
@@ -145,10 +145,10 @@ const App = (() => {
   function submit(t, text, accepted, pictures = [], visible = false) {
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.ranHere = [...(t.ranHere || []), { n, command, output: null }].slice(-4); marks(); t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     if (inWindow(t)) return pass(t, text, accepted, pictures);
-    if (!t.proc && !t.sure && !t.fork && elsewhere(t.sid)) {
+    if (!t.proc && !t.sure && elsewhere(t.sid)) {
       if ([...tabs.values()].some(x => x !== t && x.sid === t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
       return ask('This chat is running in iTerm or another app', 'Two places writing to one chat can tangle its history. Stop it there and send again, or carry on here in a copy. The original stays as it is.',
-        [['Carry on in a copy', () => { accepted(); talk({ title: `${t.title} (copy)`, forkName: `${t.title} (copy)`, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, only: t.only, fork: true, saved: true, n: t.n, draft: text }); }]]);
+        [['Carry on in a copy', async () => { if (await copyOf(t, `${t.title} (copy)`, { draft: text })) accepted(); }]]);
     }
     if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
@@ -170,7 +170,7 @@ const App = (() => {
 
   /* ----- a chat that another window of Orrelis is running ----- */
   let away = {}; /* chat id: how that window has it set up */
-  const inWindow = t => !t.proc && !t.fork && !!away[t.sid];
+  const inWindow = t => !t.proc && !!away[t.sid];
   const elsewhere = sid => !!away[sid] || !!chatFor(sid)?.live && !ran.has(sid);
   const relays = new Map();
   /* hands something to the window running the chat, the same way the phone does */
@@ -193,7 +193,7 @@ const App = (() => {
   /* copies follow the chat they show, and become ordinary chats again when it is no longer running anywhere else */
   function follow() {
     for (const t of tabs.values()) {
-      if (t.kind !== 'chat' || t.fork || !t.saved && !away[t.sid]) continue;
+      if (t.kind !== 'chat' || !t.saved && !away[t.sid]) continue;
       const out = !t.proc && elsewhere(t.sid), was = !!t.mirror, set = away[t.sid];
       if (out !== was) { t.mirror = out; if (out) t.stamp = -1; else { t.sent = []; ChatView.peeked(t, {}); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); } }
       if (out && set) for (const k of ['profile', 'model', 'effort', 'mode', 'ultracode']) if (set[k] !== undefined) t[k] = set[k];
@@ -300,7 +300,7 @@ const App = (() => {
     const c = C[chatId]; if (!c) return;
     if (c.x) return toast(MISSING);
     const where = o.where || 'app', profile = resumeProfile(c, o.profile);
-    const mine = [...tabs.values()].find(t => t.sid === c.sid && !t.fork); /* an unsent fork still carries the original's id */
+    const mine = [...tabs.values()].find(t => t.sid === c.sid);
     if (where === 'app') { if (mine) return show(mine.id); return talk({ title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile, only: c.only, n: c.n }); }
     toITerm({ sid: c.sid, cwd: c.cwd, title: c.t, profile }, mine, o.sure);
   }
@@ -312,14 +312,26 @@ const App = (() => {
     if (typed) t.box.value = typed + (t.box.value ? '\n' + t.box.value : '');
     shut(other.id, true); t.sure = true; submit(t, text, accepted, pictures, visible);
   }
-  const copyOf = (t, name) => talk({ title: name, forkName: name, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, only: t.only, fork: true, saved: true, n: t.n });
-  /* a fork carries on from this chat as a separate chat with its own name */
+  /* a fork is a real chat from the start: everything said so far, under its own id and name. The original is only read. */
+  const forks = new Map();
+  async function copyOf(t, name, more = {}, wrap = work => work()) {
+    const sid = uuid(), only = storeOf(setupOf(t.profile));
+    const made = await new Promise(done => { forks.set(sid, done); host({ op: 'fork', sid: t.sid, to: sid, name, profile: t.profile }); });
+    if (!made) return toast('The fork could not be made. Your chat is as it was.');
+    const from = chatFor(t.sid);
+    if (from && !chatFor(sid)) { /* shown at once, beside the original; the next look at the disk fills in the rest */
+      const c = { ...from, id: 'c' + sid, k: sid, sid, t: name, only, live: '', end: 'done', new: 0, web: '', tab: '', page: '' };
+      C[c.id] = c; ALL.push(c); P[c.pid].chats.push(c); plant(c); summarise(P[c.pid]); rebuild();
+      const beside = list => { const i = list.indexOf(from.id); if (i >= 0) list.splice(i + 1, 0, c.id); return i >= 0; };
+      if (beside(PINS)) store.set('pinned', PINS);
+      if (!PHONEPINS.sync && PHONEPINS.list && beside(PHONEPINS.list)) store.set('phonePins', PHONEPINS);
+    }
+    const id = wrap(() => talk({ title: name, sid, cwd: t.cwd, folder: t.folder, profile: t.profile, mode: t.mode, only, saved: true, n: t.n, ...more }));
+    drawNav(); return tabs.get(id);
+  }
   function fork(t) {
     if (!t.saved) return toast('Send a first message, then you can fork this chat.');
-    askName(`${t.title} (fork)`, name => {
-      copyOf(t, name);
-      toast('Forked. Your first message starts a separate chat from here.');
-    }, 'Name the fork', 'Fork');
+    askName(`${t.title} (fork)`, async name => { if (await copyOf(t, name)) toast('Forked. You are now in the new chat.'); }, 'Name the fork', 'Fork');
   }
   /* the same from the sidebar, whether or not the chat is open */
   function forkFrom(chatId) {
@@ -327,7 +339,7 @@ const App = (() => {
     if (c.x) return toast(MISSING);
     fork(source(c));
   }
-  const source = c => [...tabs.values()].find(t => t.kind === 'chat' && t.sid === c.sid && !t.fork) || { saved: true, title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile: resumeProfile(c), only: c.only, n: c.n };
+  const source = c => [...tabs.values()].find(t => t.kind === 'chat' && t.sid === c.sid) || { saved: true, title: c.t, sid: c.sid, cwd: c.cwd, folder: c.f, profile: resumeProfile(c), only: c.only, n: c.n };
   /* opens something behind whatever the Mac is showing, for the phone */
   function behind(work) {
     const was = active, focus = document.activeElement; let made;
@@ -526,7 +538,7 @@ const App = (() => {
     for (let i = projects.length; i--;) if (!projects[i].chats.length) projects.splice(i, 1);
     for (const p of projects) summarise(p);
     projects.sort((a, b) => a.d - b.d);
-    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c || t.fork) continue; t.title = c.t; if (t.kind === 'chat') { t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
+    for (const t of tabs.values()) { const c = chatFor(t.sid); if (!c) continue; t.title = c.t; if (t.kind === 'chat') { t.el.querySelector('.ctitle').textContent = c.t; if (!t.proc && t.n !== undefined && t.n !== c.n) host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); t.n = c.n; } }
     for (const sid of [...ran]) if (!chatFor(sid)?.live && ![...tabs.values()].some(t => t.sid === sid && t.proc)) ran.delete(sid);
     follow(); look();
     $('#status').textContent = `${ALL.length} chats. Checked ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.`;
@@ -571,15 +583,15 @@ const App = (() => {
   function saveSession() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved, fork: !!x.fork, forkName: x.forkName }));
+      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved }));
       store.set('session', { view: S.view, tabs: list, active: tabs.get(active)?.sid || '' });
     }, 300);
   }
   function restoreSession() {
     const s = store.get('session', null); if (!s) return;
     for (const x of s.tabs || []) {
-      const c = chatFor(x.sid); if (!c || c.x) continue;
-      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false, fork: x.fork, forkName: x.forkName });
+      const c = chatFor(x.sid); if (!c || c.x || x.fork) continue; /* before 1.7 an unsent fork was only a tab, never a chat */
+      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false });
     }
     const back = s.view === 'term' ? (tabs.size ? 'term' : 'graph') : s.view === 'tree' ? 'appr' : s.view || 'graph';
     if (back === 'term') { const t = [...tabs.values()].find(x => x.sid === s.active) || [...tabs.values()].pop(); if (t) show(t.id); }
@@ -598,14 +610,14 @@ const App = (() => {
     pasteText(text) { if (document.activeElement?.matches('textarea,input')) document.execCommand('insertText', false, text); },
     renamed(sid, name) {
       const c = chatFor(sid); if (c) c.t = name;
-      for (const t of tabs.values()) if (t.sid === sid && !t.fork) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
+      for (const t of tabs.values()) if (t.sid === sid) { t.title = name; const head = t.el.querySelector('.ctitle'); if (head) head.textContent = name; }
       marks(); if (!['cmds', 'term', 'appr'].includes(S.view)) render(); Approvals.paint(); toast('Renamed, here and in Claude Code.');
     },
     /* a chat that started while signed out picks the new sign-in up with its next message */
     signedIn() { for (const t of tabs.values()) if (t.kind === 'chat' && !t.busy && setupOf(t.profile)?.family === 'claude') halt(t); delete asked.claudeclaude; repaint(); },
     /* called by the Mac side for messages that came from the phone */
     remoteOpen(sid) {
-      const find = () => [...tabs.values()].find(x => x.sid === sid && !x.fork), old = find(), c = chatFor(sid);
+      const find = () => [...tabs.values()].find(x => x.sid === sid), old = find(), c = chatFor(sid);
       if (old) return old.kind === 'chat' ? old.mirror ? 'mirror' : 'ok' : 'terminal';
       if (!c) return 'closed';
       if (c.x) return 'moved';
@@ -623,15 +635,14 @@ const App = (() => {
       else { PHONEPINS.list = phonePinned().filter(id => id !== c.id); if (on) PHONEPINS.list.push(c.id); store.set('phonePins', PHONEPINS); }
       publishRemote(); return 'ok'; },
     remoteForkable(sid) { const c = chatFor(sid); return !c ? { code: 'closed' } : c.x ? { code: 'moved' } : { code: 'ok', folder: c.cwd }; },
-    /* the copy gets its own id with its first message; the phone opens that */
     async remoteFork(sid, name, text, files = []) {
       const c = chatFor(sid); if (!c) return { code: 'closed' };
-      const t = tabs.get(behind(() => copyOf(source(c), name || `${c.t} (fork)`)));
-      submit(t, ChatView.withFiles(text, files), () => {}, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
-      for (let i = 0; i < 60 && t.fork && t.proc; i++) await new Promise(r => setTimeout(r, 200));
+      const t = await copyOf(source(c), name || `${c.t} (fork)`, {}, behind); if (!t) return { code: 'failed' };
+      if (text || files.length) submit(t, ChatView.withFiles(text, files), () => {}, files.filter(ChatView.isPicture), ChatView.canSee(t) === true);
       publishRemote();
-      return t.fork && !t.proc ? { code: 'failed' } : { code: 'ok', sid: t.fork ? '' : t.sid };
+      return { code: 'ok', sid: t.sid };
     },
+    forked(sid, ok) { forks.get(sid)?.(ok); forks.delete(sid); },
     /* pins are shared by every window and the phone */
     pins(list) { STATE.pinned = list; PINS.splice(0, PINS.length, ...list); drawNav(); repaint(); publishRemote(); },
     phonePins(now) { Object.assign(PHONEPINS, now); STATE.phonePins = now; publishRemote(); Settings.paint(); },
@@ -695,7 +706,7 @@ const App = (() => {
     openHere(chatId, tabId) {
       const was = active; hold = true;
       try { if (tabs.has(tabId)) show(tabId); else open(chatId); } finally { hold = false; }
-      const t = tabs.get(active), c = C[chatId]; return t?.kind === 'chat' && (t.id === tabId || t.sid === c?.sid && !t.fork) ? t.id : (active = was, null);
+      const t = tabs.get(active), c = C[chatId]; return t?.kind === 'chat' && (t.id === tabId || t.sid === c?.sid) ? t.id : (active = was, null);
     },
     drop(id, back) { const t = tabs.get(id); if (!t) return; remove(t); if (tabs.has(back)) active = back; draw(); },
     all: () => [...tabs.values()],
@@ -730,7 +741,7 @@ const App = (() => {
       const t = tabs.get(id); if (!t || t.kind !== 'chat') return;
       t.lastAt = Date.now(); t.quietTold = false; /* any word from Claude ends a quiet spell */
       /* a copy gets its own id; follow it */
-      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { if (!t.fork) t.was = [...(t.was || []), t.sid]; t.sid = m.session_id; ran.add(t.sid); t.fork = false; if (t.forkName) { host({ op: 'rename', tab: t.id, sid: t.sid, name: t.forkName }); t.forkName = ''; } t.only = storeOf(setupOf(t.profile)); }
+      if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== t.sid) { t.was = [...(t.was || []), t.sid]; t.sid = m.session_id; ran.add(t.sid); t.only = storeOf(setupOf(t.profile)); }
       if (m.type === 'assistant' || m.type === 'result') t.saved = true;
       if (m.type === 'command_lifecycle') { if (m.state !== 'queued') taken(t, m.command_uuid); return; }
       /* a queued message, or an agent reporting back, starts Claude again by itself */

@@ -9,7 +9,7 @@ const Settings = (() => {
   function show(panel) {
     dlg.querySelectorAll('[data-panel]').forEach(s => s.hidden = s.dataset.panel !== panel);
     dlg.querySelectorAll('[data-go]').forEach(b => b.setAttribute('aria-current', b.dataset.go === panel));
-    if (panel === 'updates') host({ op: 'updates' });
+    if (['updates', 'about'].includes(panel)) host({ op: 'updates' });
     Phone.watch(panel === 'phone');
     if (panel === 'setups') { paintAccount(); host({ op: 'account' }); }
   }
@@ -59,6 +59,7 @@ const Settings = (() => {
     const when = u.checked ? new Date(u.checked).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const state = u.busy ? 'Checking…' : u.failed ? `Version ${u.failed} could not replace this one. Allow Orrelis under System Settings, Privacy & Security, App Management, or download it yourself.`
       : u.ready ? `Version ${u.ready} is ready. It starts when Orrelis restarts.` : u.note || (when ? `Up to date. Last checked ${when}.` : 'Not checked yet.');
+    $('#aboutVer').textContent = u.version;
     $('#sUpdate').innerHTML = `<div class="srow"><div class="grow"><b>Version ${esc(u.version)}</b><span class="soft small" role="status">${esc(state)}</span></div>${u.failed ? '<button type="button" class="plain" data-do="updatePage">Download page</button>' : ''}${u.ready ? '<button type="button" class="primary" data-do="relaunch">Restart now</button>' : `<button type="button" class="plain" data-do="updateCheck" ${u.busy ? 'disabled' : ''}>Check now</button>`}</div>`;
     const b = $('#newVer'); b.hidden = !u.ready; b.textContent = u.ready ? `Version ${u.ready} is ready` : ''; b.onclick = () => open('updates');
   }

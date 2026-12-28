@@ -483,8 +483,8 @@ class Handler(BaseHTTPRequestHandler):
             text = str(body.get("text", ""))[:8000]
             name = "".join(c for c in str(body.get("name", "")) if c.isprintable()).strip()[:80]
             files = [f for f in body.get("files") or [] if re.fullmatch(r"[0-9a-f]{32}", str(f))][:10]
-            if not (text.strip() or files) or not sid:
-                return self.send(400, {"error": "empty"})
+            if not sid:
+                return self.send(400, {"error": "sid"})
             return self.send(200, {"id": put("inbox", {"fork": True, "sid": sid, "name": name, "text": text, "files": files, "at": time.time()})})
         if self.path in ("/api/open", "/api/stop", "/api/now"):
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))

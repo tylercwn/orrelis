@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds "Orrelis.app". Usage: ./build.sh [output folder] [extra swiftc flags, e.g. -D SELFTEST]
 set -e
-version=1.6
+version=1.7
 cd "${0:A:h}"
 out="${1:-$PWD/dist}"; shift 2>/dev/null || true
 app="$out/Orrelis.app"

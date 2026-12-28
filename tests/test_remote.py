@@ -80,7 +80,7 @@ class PhoneServer(unittest.TestCase):
         def left(answer):
             return json.loads((remote.SUPPORT / "inbox" / (answer[1]["id"] + ".json")).read_text())
         self.assertEqual(self.post("/api/pin", json.dumps({"sid": SID, "on": "yes"}))[0], 400)
-        self.assertEqual(self.post("/api/fork", json.dumps({"sid": SID, "text": " "}))[0], 400)
+        self.assertEqual(self.post("/api/fork", json.dumps({"sid": "", "text": "go"}))[0], 400)
         for path in ("/api/pin", "/api/fork", "/api/now"):
             self.assertEqual(self.post(path, json.dumps({"sid": SID, "on": True, "text": "x"}), "wrong")[0], 401)
         self.assertIs(left(self.post("/api/pin", json.dumps({"sid": SID, "on": False})))["on"], False)
