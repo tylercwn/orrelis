@@ -8,6 +8,16 @@ Orrelis is a native macOS app for running [Claude Code](https://docs.claude.com/
 
 It runs on your Mac, reads the chat files Claude Code already keeps, and has no cloud service or account of its own.
 
+![A chat on the Mac asking for approval, with a summary of what the command would do](docs/approval.png)
+
+| All your chats | Graph of your folders |
+| --- | --- |
+| ![Recent chats from every project shown as boxes](docs/chats.png) | ![Folders drawn as a tree, with the chats of one folder stacked above it](docs/graph.png) |
+
+![Three phone screens: recent chats, a chat, and a request with Allow and Deny](docs/phone.png)
+
+<sub>The projects in these pictures are made up.</sub>
+
 ## Providers
 
 A **setup** is one way of starting Claude Code. Your Claude plan is there from the start; the others come from tools you install and sign in to yourself. Each chat has a list of your setups at the top, with the model, effort and permissions beside it.
