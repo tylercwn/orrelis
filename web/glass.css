@@ -328,3 +328,4 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 
 .msg.ask pre,.msg.ask .plan{max-height:42vh;overflow:auto}
 .navask>.why{display:block;margin:0 0 4px;font-size:12px;max-height:220px;overflow:auto}.navask .why .soft{font-size:11px}
+.guide{max-height:min(56vh,520px);overflow:auto;font-size:13.5px;line-height:1.5;outline:none;padding-right:8px}.guide p{margin:0}.guide h3{margin:16px 0 6px;font-size:14px}.guide :is(ol,ul){margin:0;padding-left:20px;display:grid;gap:6px}.guide a{color:var(--glow,#a584ff);overflow-wrap:anywhere}

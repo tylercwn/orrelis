@@ -552,10 +552,12 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 
 <dialog id="dlgSetup" aria-labelledby="setupTitle" style="width:min(520px,94vw)"><form method="dialog">
   <h2 id="setupTitle" style="font-size:21px">Add a setup</h2>
+  <div id="guide" class="guide" tabindex="0" hidden></div>
   <fieldset><legend>Found on this Mac</legend><div id="addFound"></div></fieldset>
+  <fieldset><legend>A model that runs on your Mac</legend><div class="srow"><div class="grow"><b>Local models</b><span class="soft small">Free, with no account. Uses Ollama or LM Studio.</span></div><button type="button" class="plain" data-do="guide">How it works</button></div></fieldset>
   <fieldset><legend>Or a command you type in Terminal to start Claude Code</legend><div class="fhead"><input class="field" id="addName" placeholder="One word, for example coder-private" aria-label="Command name"><button type="button" class="plain" data-do="command">Add</button></div></fieldset>
   <fieldset><legend>A provider you do not have yet</legend><button type="button" class="plain" data-do="helper">Set it up with Claude</button><p class="soft small" style="margin-top:6px">Opens a new chat with the request already written for you.</p></fieldset>
-  <div class="foot"><span class="grow"></span><button class="primary" value="done">Close</button></div>
+  <div class="foot"><button type="button" class="plain" data-do="back" hidden>Back</button><button type="button" class="plain" data-do="saveGuide" hidden>Save as a file</button><span class="grow"></span><button class="plain" value="done">Close</button><button type="button" class="primary" id="guideAdd" hidden></button></div>
 </form></dialog>
 
 <dialog id="dlgSide" aria-labelledby="sideTitle" style="width:min(720px,94vw)"><form method="dialog">
@@ -581,6 +583,7 @@ dialog label.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}di
 <script src="app.js"></script>
 <script src="shortcuts.js"></script>
 <script src="status.js"></script>
+<script src="guide.js"></script>
 <script src="settings.js"></script>
 <script src="approvals.js"></script>
 <script src="side.js"></script>

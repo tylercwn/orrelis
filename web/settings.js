@@ -125,12 +125,26 @@ const Settings = (() => {
     const have = name => PROFILES.some(p => routerName(p) === name);
     const rows = ROUTER.setups.filter(s => !have(s.name)).map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small">${s.enabled ? esc(nice(s.models.default.split('/').pop())) : 'Switched off in your router. Turn it on there first.'}</span></div>${s.enabled ? `<button type="button" class="primary" data-add="${esc(s.name)}">Add</button>` : ''}</div>`).join('');
     const cmds = (ROUTER.commands || []).filter(c => !PROFILES.some(p => p.command === `${c.name} "$@"`)).map(c => `<div class="srow"><div class="grow"><b>${esc(c.label)}</b><span class="soft small">Found on this Mac. Its server has to be running.</span></div><button type="button" class="primary" data-addcmd="${esc(c.name)}">Add</button></div>`).join('');
-    const apps = ROUTER.local.filter(a => !PROFILES.some(p => p.server === a.id)).map(a => `<div class="srow"><div class="grow"><b>${esc(a.name)}</b><span class="soft small">${a.models.length ? `Runs models on this Mac. ${plural(a.models.length, 'model')} ready.` : a.running ? 'No models found in it yet.' : a.id === 'lmstudio' ? 'Installed. Switch on its server before you use it: Developer, then Start server.' : 'Installed. Open it before you use it.'}</span></div><button type="button" class="primary" data-addlocal="${esc(a.id)}">Add</button></div>`).join('');
+    const apps = ROUTER.local.filter(a => !PROFILES.some(p => p.server === a.id)).map(a => `<div class="srow"><div class="grow"><b>${esc(a.name)}</b><span class="soft small">${a.models.length ? `Runs models on this Mac. ${plural(a.models.length, 'model')} ready.` : a.running ? 'No models found in it yet.' : a.id === 'lmstudio' ? 'Installed. Switch on its server before you use it: Developer, then Start server.' : 'Installed. Open it before you use it.'}</span></div><button type="button" class="primary" data-guide="${esc(a.id)}">Add</button></div>`).join('');
     $('#addFound').innerHTML = apps + rows + cmds || '<p class="soft small">Nothing new. Ollama, LM Studio and setups in your router appear here by themselves.</p>';
   }
-  function addSetup() { paintSetups(); host({ op: 'local' }); $('#addName').value = ''; $('#dlgSetup').showModal(); }
+  /* the local models guide takes the place of the list; with an app picked, its Add button is here */
+  function guide(on, id = '') {
+    const app = ROUTER.local.find(a => a.id === id), box = $('#guide'), add = $('#guideAdd');
+    $('#setupTitle').textContent = on ? (app ? `Add ${app.name}` : LocalGuide.TITLE) : 'Add a setup';
+    $('#dlgSetup').querySelectorAll('fieldset').forEach(f => { f.hidden = on; });
+    $('#dlgSetup').querySelectorAll('[data-do=back],[data-do=saveGuide]').forEach(b => { b.hidden = !on; });
+    box.hidden = !on; add.hidden = !app; if (app) { add.dataset.addlocal = id; add.textContent = `Add ${app.name}`; }
+    if (on) { box.innerHTML = LocalGuide.html(); box.scrollTop = 0; box.focus(); }
+  }
+  function addSetup() { guide(false); paintSetups(); host({ op: 'local' }); $('#addName').value = ''; $('#dlgSetup').showModal(); }
   $('#dlgSetup').addEventListener('click', e => {
-    const b = e.target.closest('[data-add],[data-addcmd],[data-addlocal],[data-do]'); if (!b) return;
+    const a = e.target.closest('#guide a'); if (a) { e.preventDefault(); e.stopPropagation(); return host({ op: 'outside', url: a.href }); } /* the side window would open behind this one */
+    const b = e.target.closest('[data-add],[data-addcmd],[data-addlocal],[data-guide],[data-do]'); if (!b) return;
+    if (b.dataset.guide) return guide(true, b.dataset.guide);
+    if (b.dataset.do === 'guide') return guide(true);
+    if (b.dataset.do === 'back') return guide(false);
+    if (b.dataset.do === 'saveGuide') return host({ op: 'saveText', name: LocalGuide.TITLE + '.txt', text: LocalGuide.text() });
     if (b.dataset.addlocal) { host({ op: 'addSetup', name: b.dataset.addlocal, kind: 'local' }); $('#dlgSetup').close(); }
     else if (b.dataset.add) { host({ op: 'addSetup', name: b.dataset.add, kind: 'router' }); $('#dlgSetup').close(); }
     else if (b.dataset.addcmd) { host({ op: 'addSetup', name: b.dataset.addcmd, kind: 'command' }); $('#dlgSetup').close(); }

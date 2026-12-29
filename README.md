@@ -34,7 +34,7 @@ A **setup** is one way of starting Claude Code. Your Claude plan is there from t
 | Something else | Any one-word command that starts Claude Code and passes its options on |
 
 - **CCR** setups for Claude Code appear in Orrelis by themselves once they are switched on in the router.
-- **Ollama and LM Studio** are found by themselves: open the app, then press **Add** beside it under **Settings > Setups > Add setup**. See [Local models](#local-models).
+- **Ollama and LM Studio** are found by themselves: open the app, then press **Add** beside it under **Settings > Setups > Add setup**. A guide opens first, which you can save as a file. See [Local models](#local-models).
 - **FCC** is offered under **Settings > Setups > Add setup** when it is installed. Its server has to be running.
 - **A provider you don't have yet:** the same window can open a chat that walks you through adding one to CCR.
 - **Set a usual setup** for everything, or a different one for each project.

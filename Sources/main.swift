@@ -904,6 +904,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
                 guard answer == .OK, let path = panel.url?.path else { return }
                 self.call("App.picked(\(js(path == home || path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)))")
             }
+        case "saveText": // you choose where it goes, and macOS asks before replacing a file
+            let panel = NSSavePanel(), text = m["text"] as? String ?? ""
+            panel.nameFieldStringValue = clean(m["name"] as? String ?? "", 80)
+            panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            let write = { (url: URL) in
+                do { try Data(text.utf8).write(to: url, options: .atomic); self.call("App.said(\(js("Saved as " + url.lastPathComponent + ".")))") }
+                catch { self.call("App.said(\(js("That file could not be saved. " + error.localizedDescription)))") }
+            }
+            #if SELFTEST
+            write(URL(fileURLWithPath: "/private/tmp/orl-local").appendingPathComponent(panel.nameFieldStringValue))
+            #else
+            panel.beginSheetModal(for: window) { answer in if answer == .OK, let url = panel.url { write(url) } }
+            #endif
         case "editProfiles":
             NSWorkspace.shared.open([support.appendingPathComponent("profiles.json")], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration())
             call("App.said('Save the file, then quit and reopen the app.')")
