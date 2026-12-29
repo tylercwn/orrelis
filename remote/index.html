@@ -773,7 +773,7 @@ function paintSheet() {
   if (sheetKind === 'commands') { body.innerHTML = findCommands($('#sheetFind').value.trim().toLowerCase().replace(/^\//, '')).map(([n, d]) => opt('command', n, '/' + n, d, false)).join('') || '<p class="empty">No commands found. Open a chat on the Mac once to fetch them.</p>'; return; }
   const info = chatInfo(view.sid); if (!info) return;
   if (sheetKind === 'profile') {
-    body.innerHTML = data.state.setups.map(s => opt('profile', s.id, s.name, s.router ? 'Through your router' : 'Claude plan', s.id === info.profile)).join('')
+    body.innerHTML = data.state.setups.map(s => opt('profile', s.id, s.name, { router: 'Through your router', local: 'Models on your Mac', other: '' }[s.kind] ?? 'Claude plan', s.id === info.profile)).join('')
       + (info.busy ? '<p class="note">Claude is working in this chat. Changing the setup waits until it stops.</p>' : '<p class="note">A new setup applies from your next message.</p>');
   } else if (sheetKind === 'effort') {
     body.innerHTML = data.state.efforts.map(([v, n]) => opt('effort', v, n, '', v === (info.effort || ''))).join('')
@@ -786,7 +786,7 @@ function paintSheet() {
     let html = '';
     if (!q) {
       html += opt('model', '', 'Usual', 'Whatever this setup normally uses', !info.model);
-      html += `<h4>${setup.router ? 'This setup' : 'Claude, on your plan'}</h4>` + setup.slots.map(([v, n]) => opt('model', v, n, '', v === info.model)).join('');
+      html += `<h4>${{ local: 'Models on your Mac', router: 'This setup', other: 'This setup' }[setup.kind] || 'Claude, on your plan'}</h4>` + setup.slots.map(([v, n]) => opt('model', v, n, '', v === info.model)).join('');
       if (setup.router) html += '<h4>Any model</h4>' + data.state.providers.map(p => `<details><summary>${esc(p.name)} · ${p.models.length}</summary>${p.models.map(([v, n, cost]) => opt('model', v, n, cost, v === info.model)).join('')}</details>`).join('');
     } else if (setup.router) {
       const hits = data.state.providers.flatMap(p => p.models.map(([v, n, cost]) => [v, n, p.name + (cost ? ' · ' + cost : '')])).filter(([v, n, p]) => `${v} ${n} ${p}`.toLowerCase().includes(q));

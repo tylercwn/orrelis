@@ -29,14 +29,27 @@ A **setup** is one way of starting Claude Code. Your Claude plan is there from t
 | Gemini | CCR or FCC, with a Gemini API key |
 | OpenRouter, DeepSeek | CCR or FCC, with that provider's key |
 | Kimi, Mistral, Z.AI, SiliconFlow and other compatible services | CCR |
-| NVIDIA NIM, or local models in Ollama and LM Studio | FCC |
+| **Local models on your Mac** | [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), with a model downloaded. No account or key |
+| NVIDIA NIM | FCC |
 | Something else | Any one-word command that starts Claude Code and passes its options on |
 
 - **CCR** setups for Claude Code appear in Orrelis by themselves once they are switched on in the router.
+- **Ollama and LM Studio** are found by themselves: open the app, then press **Add** beside it under **Settings > Setups > Add setup**. See [Local models](#local-models).
 - **FCC** is offered under **Settings > Setups > Add setup** when it is installed. Its server has to be running.
 - **A provider you don't have yet:** the same window can open a chat that walks you through adding one to CCR.
 - **Set a usual setup** for everything, or a different one for each project.
 - **See what it costs:** plan limits for Claude, and spending and per-model prices for router setups.
+
+### Local models
+
+Once Ollama or LM Studio is added, its models are in the model list of every chat, beside your paid ones. You can change between them in the middle of a chat, from the Mac or from your phone.
+
+- **Give the model at least 64K of memory** (called context length) in Ollama's or LM Studio's settings. Claude Code's own instructions are long, and [Ollama starts at 4K on many Macs](https://docs.ollama.com/context-length). The model list warns you when a loaded model has too little.
+- **Pick a model that can use tools.** Claude Code needs them to read files and run commands. If a model can't, the chat says so.
+- **LM Studio:** switch on its server under **Developer**.
+- **While a chat is on a local model**, its helper agents and background requests use that model too. Ollama models with "cloud" in their name run on Ollama's computers, and the list says so.
+- **Moving a chat to a paid model** sends that model the conversation so far, including what the local model wrote.
+- Local models are usually slower and less capable than Claude, depending on the model and your Mac.
 
 Every chat is still a Claude Code chat, whichever model answers. Orrelis does not show conversations from the ChatGPT or Gemini apps. It uses one Claude login at a time, and each provider's own terms apply.
 
@@ -111,6 +124,7 @@ Orrelis sends your chats nowhere of its own. Orrelis reads Claude Code's files a
 | `api.github.com` and `github.com` | whether there is a newer version, and its download | once a night, unless you switch it off |
 | `captive.apple.com` | whether you are online | every 10 seconds while the window is visible |
 | `speed.cloudflare.com` | the speed shown in the sidebar (up to 4 MB, less on a hotspot) | every 5 minutes while the window is visible |
+| `localhost:11434` and `localhost:1234` | whether Ollama or LM Studio is running on this Mac, and its models | when you open the app, a model list or Add setup, and when you use a local chat |
 | your Home Assistant | approvals sent to your phone, and your answers | only if you set it up (below) |
 | `openrouter.ai/api/v1/credits` and `/key` | your OpenRouter credit and key limit, using your router's key | only if you switch it on in Settings |
 

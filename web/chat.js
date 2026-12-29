@@ -317,16 +317,25 @@ const ChatView = (() => {
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
       else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
       t.stream?.classList.remove('typing'); clearTimeout(t.drawing); t.drawing = 0; t.stream = null; t.said = false; share(t, '', '', true);
+      /* the usual reasons a model on this Mac cannot answer, in plain words */
+      if (m.is_error && kindOf(setupOf(t.profile)) === 'local') {
+        const why = String(m.result), app = setupOf(t.profile).name;
+        const say = /does not support tools/i.test(why) ? 'This model can’t use tools, and Claude Code needs them. Pick another model below.' : /not found|may not exist/i.test(why) ? `${app} does not have this model. Pick another one below.`
+          : /connect|refused|fetch failed/i.test(why) ? `${app} stopped answering. Check it is still open, then send your message again.` : /context|too long|exceed/i.test(why) ? `The chat is longer than this model has room for. Raise its context length in ${app}, or switch to a bigger model.` : '';
+        if (say) note(t, say);
+      }
       /* signed out: offer the way back in right here */
       if (m.is_error && setupOf(t.profile)?.family === 'claude' && /\/login|not logged in|authentication_error|OAuth (session|token)|invalid authentication/i.test(String(m.result))) put(t, 'note', '', 'Claude has signed you out. <button class="primary" data-tool="signin">Sign in again</button>');
     }
   }
 
   /* ----- the controls above the message box ----- */
-  const nameOf = model => nice(String(model).split('/').pop());
+  const nameOf = model => model ? nice(String(model).split('/').pop()) : '';
+  const whereRuns = m => m.cloud ? 'Runs on Ollama’s computers, not this Mac' : m.memory && m.memory < 25000 ? `Only ${memory(m.memory)} memory set, too little for Claude Code` : 'Runs on this Mac';
   /* [heading, [[value, name, detail]]] for whatever setup the chat is using */
   function choices(t) {
     const router = routerSetup(setupOf(t.profile));
+    if (kindOf(setupOf(t.profile)) === 'local') return [[`In ${setupOf(t.profile).name}`, (localApp(setupOf(t.profile))?.models || []).map(m => [m.id, nameOf(m.id), whereRuns(m)])]];
     if (!router) return [['', (t.models || App.claudeModels() || CLAUDE_MODELS).filter(m => m.value !== 'default').map(m => [m.value, m.displayName, m.description || ''])]];
     const slots = [['opus', 'Opus slot'], ['sonnet', 'Sonnet slot'], ['haiku', 'Haiku slot'], ['fable', 'Fable slot']].filter(([k]) => router.models[k]).map(([k, n]) => [k, n, nameOf(router.models[k])]);
     return [['This setup', slots], ...ROUTER.providers.map(p => [`Any model on ${p.name}`, p.models.map(m => [`${p.name}/${m}`, nameOf(m), ''])])];
@@ -344,17 +353,18 @@ const ChatView = (() => {
     const label = (setupOf(t.profile)?.name || '').replace(/ \(.*\)/, '').replace(/\s+(subscription|plan|your usual|usual)$/i, '').trim() || 'Model';
     const model = t.model ? modelName(t, t.model)
       : routerSetup(setupOf(t.profile))?.models.default ? nameOf(routerSetup(setupOf(t.profile)).models.default)
-      : t.seen ? nice(t.seen) : t.sid && C['c' + t.sid]?.m ? nice(C['c' + t.sid].m) : '';
-    return { label, model, short: model ? shortModel(model) : '' };
+      : kindOf(setupOf(t.profile)) === 'local' ? nameOf(localApp(setupOf(t.profile))?.models[0]?.id || '')
+      : [t.seen, t.sid && C['c' + t.sid]?.m].filter(m => m && (kindOf(setupOf(t.profile)) !== 'claude' || family(m) === 'claude')).map(nice)[0] || ''; /* a chat that has moved to your plan does not name the model it had before */
+    return { label, model, short: !model ? '' : kindOf(setupOf(t.profile)) === 'local' ? model : shortModel(model) }; /* local names need their size (30b), so they are not shortened */
   };
   function paint(t) {
     const q = s => t.el.querySelector(s); if (t.side || !q('.cbar')) return;
     const claude = setupOf(t.profile)?.family === 'claude';
     t.el.querySelectorAll('[data-perm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.perm === (t.mode || '')));
     const pinned = isPinned('c' + t.sid), pin = q('[data-tool=pinside]'); pin.setAttribute('aria-pressed', pinned); pin.title = pinned ? 'Unpin from the sidebar' : 'Pin to the sidebar';
-    const { label, model } = chipOf(t);
+    const { label, model, short } = chipOf(t);
     const chip = q('[data-menu=model]');
-    chip.textContent = (model ? `${label} : ${shortModel(model)}` : label) + ' ▾';
+    chip.textContent = (model ? `${label} : ${short}` : label) + ' ▾';
     chip.title = model ? `${label} · ${model}` : label;
     q('[data-menu=effort]').textContent = `Effort: ${effortName(t.effort)}${t.ultracode && claude ? ' + Ultracode' : ''} ▾`;
     t.paintBlind?.();
@@ -379,7 +389,7 @@ const ChatView = (() => {
     const twin = Object.entries(window.CC_PRICES?.models || {}).find(([k, m]) => m.see !== undefined && plainName(k) === plainName(id));
     return twin ? twin[1].see : null;
   }
-  function modelId(t) { const r = routerSetup(setupOf(t.profile)); return !r ? '' : t.model?.includes('/') ? t.model : r.models[t.model || 'default'] || ''; }
+  function modelId(t) { if (kindOf(setupOf(t.profile)) === 'local') return t.model || localApp(setupOf(t.profile))?.models[0]?.id || ''; const r = routerSetup(setupOf(t.profile)); return !r ? '' : t.model?.includes('/') ? t.model : r.models[t.model || 'default'] || ''; }
   const canSee = t => setupOf(t.profile)?.family === 'claude' ? true : sees(modelId(t));
   /* models that can, from the same provider so a private setup stays private: dearest, middle and cheapest */
   function seers(t) {
@@ -390,10 +400,13 @@ const ChatView = (() => {
   }
   const PLAN_USE = { opus: 'Uses more of your plan', sonnet: 'Middle use of your plan', haiku: 'Lightest on your plan', fable: 'Uses the most of your plan' };
   let order = 'maker';
+  const localTrouble = p => { const a = localApp(p); return !a?.running ? `${p.name} is not running. Open it and its models appear here.` : a.locked ? `${p.name} asks for a key. Switch off Require Authentication in its server settings.` : `${p.name} has no models yet. Download one there.`; };
   function slotCards(t, router) {
+    const kind = kindOf(setupOf(t.profile));
+    if (kind === 'local') return choices(t)[0][1].map(([id, name, where]) => `<button type="button" class="slot" data-model="${esc(id)}" aria-pressed="${t.model === id}"><i>${esc(where)}</i><b>${esc(name)}</b><span>${esc(id)}</span></button>`).join('') || `<p class="soft small" style="grid-column:1/-1;margin:0 8px 6px">${esc(localTrouble(setupOf(t.profile)))}</p>`;
     if (!router) return (t.models || App.claudeModels() || CLAUDE_MODELS).filter(m => m.value !== 'default').map(m => {
       const family = Object.keys(PLAN_USE).find(k => (m.value + ' ' + m.displayName).toLowerCase().includes(k));
-      return `<button type="button" class="slot" data-model="${esc(m.value)}" aria-pressed="${t.model === m.value}"><i>In your plan</i><b>${esc(m.displayName)}</b><span>${PLAN_USE[family] || ''}</span></button>`;
+      return `<button type="button" class="slot" data-model="${esc(m.value)}" aria-pressed="${t.model === m.value}"><i>${kind === 'claude' ? 'In your plan' : 'This setup'}</i><b>${esc(m.displayName)}</b><span>${kind === 'claude' ? PLAN_USE[family] || '' : ''}</span></button>`;
     }).join('');
     return ['opus', 'sonnet', 'haiku', 'fable'].filter(k => router.models[k]).map(k => {
       const id = router.models[k], p = priceOf(id), via = tag(id.split('/')[0]);
@@ -411,19 +424,19 @@ const ChatView = (() => {
     return heads + makers.map(k => group(k, all.filter(m => m.maker === k).sort((a, b) => cost(b) - cost(a)))).join('');
   }
   function sheet(t) {
-    const router = routerSetup(setupOf(t.profile));
+    const router = routerSetup(setupOf(t.profile)), kind = kindOf(setupOf(t.profile));
     return `<div class="mhead"><div class="pills" role="group" aria-label="Setup">${PROFILES.map(p => `<button type="button" data-setup="${esc(p.id)}" aria-pressed="${p.id === t.profile}">${esc(p.name)}</button>`).join('')}<button type="button" data-setup="__add" title="Add a setup">＋</button></div>
 ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or company" aria-label="Find a model or company"><div class="seg" role="group" aria-label="Order"><button type="button" data-order="maker" aria-pressed="${order === 'maker'}">By company</button><button type="button" data-order="price" aria-pressed="${order === 'price'}">Cheapest</button></div></div>` : ''}</div>
 <div class="mbody"><button type="button" class="usual" data-model="" aria-pressed="${!t.model}"><b>Usual</b><span class="soft small">whatever this setup normally uses</span></button>
-<h3>${router ? 'This setup' : 'Claude, on your plan'}</h3><div class="slots">${slotCards(t, router)}</div>${router ? `<div class="mlist">${modelRows(t)}</div>` : ''}</div>
-<div class="mfoot">${router ? `Prices: OpenRouter’s public list, ${esc(window.CC_PRICES?.date || '')}, US$. “A step” is one request at your own average size. Providers that publish no prices show none.` : 'No extra charge: these count against your plan’s weekly and 5-hour limits.'}</div>`;
+<h3>${kind === 'claude' ? 'Claude, on your plan' : kind === 'local' ? `Models in ${esc(setupOf(t.profile).name)}` : 'This setup'}</h3><div class="slots">${slotCards(t, router)}</div>${router ? `<div class="mlist">${modelRows(t)}</div>` : ''}</div>
+<div class="mfoot">${router ? `Prices: OpenRouter’s public list, ${esc(window.CC_PRICES?.date || '')}, US$. “A step” is one request at your own average size. Providers that publish no prices show none.` : kind === 'local' ? 'Models that run on this Mac are free, and your messages are not sent to a provider. Give each one at least 64K of memory (context length) in its app.' : kind === 'other' ? 'This setup decides which model answers and what it costs.' : 'No extra charge: these count against your plan’s weekly and 5-hour limits.'}</div>`;
   }
   function menu(t, which) {
     const pop = t.el.querySelector('.pop');
     if (!which || (!pop.hidden && pop.dataset.which === which)) { pop.hidden = true; return; }
     pop.dataset.which = which; pop.hidden = false;
     pop.classList.toggle('sheet', which === 'model');
-    if (which === 'model') { pop.innerHTML = sheet(t); return; }
+    if (which === 'model') { pop.innerHTML = sheet(t); if (PROFILES.some(p => p.server)) host({ op: 'local' }); return; }
     const claude = setupOf(t.profile)?.family === 'claude';
     pop.innerHTML = `<div class="effort"><b class="ename">${effortName(t.effort)}</b><input type="range" data-effort min="0" max="${EFFORTS.length - 1}" step="1" value="${Math.max(0, EFFORTS.findIndex(e => e[0] === (t.effort || '')))}" aria-label="Effort"><div class="ticks soft small">${EFFORTS.map(e => `<span>${e[1]}</span>`).join('')}</div>${claude ? `<label class="opt"><input type="checkbox" data-ultra ${t.ultracode ? 'checked' : ''}><span><b>Ultracode</b><span class="soft small">Claude may run teams of helpers on big tasks. Uses much more of your allowance.</span></span></label>` : ''}</div>`;
   }
@@ -544,5 +557,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
+  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, recheck() { document.querySelectorAll('.pop.sheet').forEach(p => { if (p.hidden || p.dataset.which !== 'model' || p.contains(document.activeElement) && document.activeElement.matches('input')) return; const t = App.all().find(x => x.el?.contains(p)); if (t && kindOf(setupOf(t.profile)) === 'local') p.innerHTML = sheet(t); }); }, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
 })();

@@ -23,7 +23,7 @@ const Settings = (() => {
     const d = store.get('defaults', {})[editing] || {}, claude = setupOf(editing)?.family === 'claude';
     const groups = ChatView.choices({ profile: editing });
     $('#mSetup').innerHTML = profileOptions(editing);
-    $('#mModel').innerHTML = `<option value="">Usual (your own setting)</option>` + groups.map(([head, list]) => { const rows = options(list.map(([v, n, detail]) => [v, detail && n.endsWith('slot') ? `${n}: ${detail}` : n]), d.model || ''); return head ? `<optgroup label="${esc(head)}">${rows}</optgroup>` : rows; }).join('');
+    $('#mModel').innerHTML = `<option value="">Usual (your own setting)</option>` + groups.map(([head, list]) => { const rows = options(list.map(([v, n, detail]) => [v, detail && (n.endsWith('slot') || setupOf(editing)?.server) ? `${n}: ${detail}` : n]), d.model || ''); return head ? `<optgroup label="${esc(head)}">${rows}</optgroup>` : rows; }).join('');
     $('#mEffort').innerHTML = options(ChatView.EFFORTS.map(([v, n]) => [v, v ? n : 'Usual (your own setting)']), d.effort || '');
     $('#mUltraRow').hidden = !claude; $('#mUltra').checked = !!d.ultracode;
     $('#mMode').innerHTML = options(ChatView.MODES.map(([v, n, help]) => [v, `${n}: ${help}`]), store.get('mode', 'auto'));
@@ -39,7 +39,7 @@ const Settings = (() => {
     $('#sBoxes').innerHTML = Object.entries(BOXES).map(([k, n]) => `<label class="tick"><input type="checkbox" data-box="${k}" ${SIDE.off.includes(k) ? '' : 'checked'}><span><b>${n}</b></span></label>`).join('');
     $('#sPinSync').innerHTML = `<label class="tick"><input type="checkbox" id="pinSync" ${PHONEPINS.sync ? 'checked' : ''}><span><b>Sync pinned chats with my phone</b><span class="soft small">${PHONEPINS.sync ? 'Your phone and this Mac show the same pinned chats. Pin or unpin on either one.' : 'Your phone keeps its own pinned chats. Switch this on and it shows the ones from this Mac.'}</span></span></label>`;
     $('#sPins').innerHTML = PINS.filter(id => C[id]).map(id => `<div class="srow"><div class="grow"><b class="clip">${esc(C[id].t)}</b><span class="soft small clip">${esc(SIDE.names[C[id].f] || tail(C[id].f))}</span></div><button type="button" class="plain" data-unpin="${esc(id)}">Unpin</button></div>`).join('') || '<p class="soft small">Nothing pinned yet. Press the three dots beside a chat, then Pin chat.</p>';
-    $('#sSetups').innerHTML = SETUPS.map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small clip">${esc(s.command.replace(' "$@"', ''))}${storeOf(s) ? ' · keeps its own history' : ''}</span></div><button type="button" class="plain" data-hide="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button></div>`).join('');
+    $('#sSetups').innerHTML = SETUPS.map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small clip">${esc(s.server ? s.note : s.command.replace(' "$@"', ''))}${storeOf(s) ? ' · keeps its own history' : ''}</span></div><button type="button" class="plain" data-hide="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button></div>`).join('');
     $('#sUsage').innerHTML = tick('usage', 'Show usage bars', 'Plan limits for your Claude subscription, spending for router setups.', p.usage)
       + tick('cost', 'Show what each chat has cost', 'Counted from now on. For your subscription it is what the same work would cost at API prices.', p.cost)
       + tick('balance', 'Show OpenRouter credit left', 'Uses the OpenRouter key your router already has, sends it only to openrouter.ai, and keeps no copy.', p.balance);
@@ -125,12 +125,14 @@ const Settings = (() => {
     const have = name => PROFILES.some(p => routerName(p) === name);
     const rows = ROUTER.setups.filter(s => !have(s.name)).map(s => `<div class="srow"><div class="grow"><b>${esc(s.name)}</b><span class="soft small">${s.enabled ? esc(nice(s.models.default.split('/').pop())) : 'Switched off in your router. Turn it on there first.'}</span></div>${s.enabled ? `<button type="button" class="primary" data-add="${esc(s.name)}">Add</button>` : ''}</div>`).join('');
     const cmds = (ROUTER.commands || []).filter(c => !PROFILES.some(p => p.command === `${c.name} "$@"`)).map(c => `<div class="srow"><div class="grow"><b>${esc(c.label)}</b><span class="soft small">Found on this Mac. Its server has to be running.</span></div><button type="button" class="primary" data-addcmd="${esc(c.name)}">Add</button></div>`).join('');
-    $('#addFound').innerHTML = rows + cmds || '<p class="soft small">Every setup in your router is already in the list.</p>';
+    const apps = ROUTER.local.filter(a => !PROFILES.some(p => p.server === a.id)).map(a => `<div class="srow"><div class="grow"><b>${esc(a.name)}</b><span class="soft small">${a.models.length ? `Runs models on this Mac. ${plural(a.models.length, 'model')} ready.` : a.running ? 'No models found in it yet.' : a.id === 'lmstudio' ? 'Installed. Switch on its server before you use it: Developer, then Start server.' : 'Installed. Open it before you use it.'}</span></div><button type="button" class="primary" data-addlocal="${esc(a.id)}">Add</button></div>`).join('');
+    $('#addFound').innerHTML = apps + rows + cmds || '<p class="soft small">Nothing new. Ollama, LM Studio and setups in your router appear here by themselves.</p>';
   }
-  function addSetup() { paintSetups(); $('#addName').value = ''; $('#dlgSetup').showModal(); }
+  function addSetup() { paintSetups(); host({ op: 'local' }); $('#addName').value = ''; $('#dlgSetup').showModal(); }
   $('#dlgSetup').addEventListener('click', e => {
-    const b = e.target.closest('[data-add],[data-addcmd],[data-do]'); if (!b) return;
-    if (b.dataset.add) { host({ op: 'addSetup', name: b.dataset.add, kind: 'router' }); $('#dlgSetup').close(); }
+    const b = e.target.closest('[data-add],[data-addcmd],[data-addlocal],[data-do]'); if (!b) return;
+    if (b.dataset.addlocal) { host({ op: 'addSetup', name: b.dataset.addlocal, kind: 'local' }); $('#dlgSetup').close(); }
+    else if (b.dataset.add) { host({ op: 'addSetup', name: b.dataset.add, kind: 'router' }); $('#dlgSetup').close(); }
     else if (b.dataset.addcmd) { host({ op: 'addSetup', name: b.dataset.addcmd, kind: 'command' }); $('#dlgSetup').close(); }
     else if (b.dataset.do === 'command') {
       const name = $('#addName').value.trim();
@@ -142,5 +144,5 @@ const Settings = (() => {
   $('#addName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#dlgSetup [data-do=command]').click(); } });
 
   host({ op: 'updates' });
-  return { updates, record, account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup };
+  return { updates, record, account, signingIn, signedIn, open, paint: () => { if (dlg.open) paint(); }, addSetup, found: () => { if ($('#dlgSetup').open) paintSetups(); if (dlg.open) paintModel(); } };
 })();

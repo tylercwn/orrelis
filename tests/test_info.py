@@ -1,9 +1,12 @@
 """Checks for the setup, spending and credit reader, using a made-up router. Run: python3 tests/test_info.py"""
 import json
 import os
+import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -53,6 +56,50 @@ class Info(unittest.TestCase):
         got = info.balance("openrouter")
         self.assertEqual((got["total"], got["used"]), (10, 4))
         self.assertNotIn(SECRET, json.dumps(got))
+
+
+class Local(unittest.TestCase):
+    """Ollama and LM Studio, played by tests/pretend_models.py on spare ports."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.real, cls.servers = info.LOCAL, []
+        spare = []
+        for server in info.LOCAL:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                port = s.getsockname()[1]
+            cls.servers.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name("pretend_models.py")), server["id"], str(port)], stdout=subprocess.DEVNULL))
+            spare.append({**server, "url": f"http://127.0.0.1:{port}"})
+            for _ in range(100):
+                with socket.socket() as s:
+                    if s.connect_ex(("127.0.0.1", port)) == 0:
+                        break
+                time.sleep(0.05)
+        info.LOCAL = tuple(spare)
+
+    @classmethod
+    def tearDownClass(cls):
+        for server in cls.servers:
+            server.kill()
+            server.wait()
+        info.LOCAL = cls.real
+
+    def test_models_that_can_chat_are_listed_and_the_usual_one_stays_on_this_mac(self):
+        ollama, studio = info.local()
+        self.assertEqual([m["id"] for m in ollama["models"]], ["qwen3-coder:30b", "gemma4:12b", "no-tools:1b", "kimi-k2.7-code:cloud"])
+        self.assertEqual([m["cloud"] for m in ollama["models"]], [False, False, False, True])
+        self.assertEqual([m["memory"] for m in ollama["models"]][:2], [0, 4096])
+        self.assertEqual([(m["id"], m["memory"]) for m in studio["models"]], [("openai/gpt-oss-20b", 131072), ("qwen/qwen3-coder-30b@q4_k_m", 0)])
+
+    def test_an_app_that_is_not_running_is_said_to_be_so(self):
+        gone = {**info.LOCAL[0], "url": "http://127.0.0.1:9", "app": "Nothing.app", "tool": "true"}
+        here, info.LOCAL = info.LOCAL, (gone,)
+        try:
+            got = info.local("ollama")[0]
+        finally:
+            info.LOCAL = here
+        self.assertEqual((got["installed"], got["running"], got["models"]), (True, False, []))
 
 
 class Fork(unittest.TestCase):

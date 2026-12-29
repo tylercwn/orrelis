@@ -89,9 +89,19 @@ func facts(_ args: [String]) -> Any? {
     return try? JSONSerialization.jsonObject(with: result.out)
 }
 
+/// The same, for when the answer is needed before going on. Waiting for a program lets the app handle other events meanwhile,
+/// and the message you just sent would be handled before its chat exists, so the waiting is done elsewhere.
+func factsNow(_ args: [String]) -> Any? {
+    var result: Any?
+    let done = DispatchSemaphore(value: 0)
+    DispatchQueue.global(qos: .userInitiated).async { result = facts(args); done.signal() }
+    done.wait()
+    return result
+}
+
 let modes = ["manual", "plan", "auto", "acceptEdits"], efforts = ["low", "medium", "high", "xhigh", "max"]
 func isWord(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9._\-]{1,80}$"#, options: .regularExpression) != nil }
-func isModel(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9][A-Za-z0-9._/\-\[\]:]{0,150}$"#, options: .regularExpression) != nil }
+func isModel(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9][A-Za-z0-9._/@\-\[\]:]{0,150}$"#, options: .regularExpression) != nil }
 func expanded(_ folder: String) -> String { folder == "~" || folder.hasPrefix("~/") ? home + folder.dropFirst() : folder }
 /// Always shown in Finder, even when the folder is an app, which would otherwise start.
 func showFolder(_ path: String) {
@@ -443,6 +453,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var ready = false, scanning = false
     var scanAgain = false
     var router: [String: Any] = [:]
+    var launchProblem = "" // why the last chat could not start, when there is something you can do about it
     let split = NSSplitView()
     var pane: LinkPane?
     var spare: LinkPane? // the web panel while it is hidden, page and all
@@ -769,6 +780,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             }
         case "addSetup":
             guard let name = m["name"] as? String, isWord(name) else { return }
+            if m["kind"] as? String == "local" {
+                guard let server = (router["local"] as? [[String: Any]] ?? []).first(where: { $0["id"] as? String == name }), let title = server["name"] as? String else { return }
+                var list = setups()
+                if let i = list.firstIndex(where: { $0["server"] as? String == name }) { list[i]["hidden"] = false }
+                else { list.append(["id": "local-" + name, "name": title, "family": "local", "server": name, "note": "Models on this Mac", "command": "env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL claude \"$@\""]) }
+                saveSetups(list)
+                return call("App.setups(\(js(shown(setups()))));App.said(\(js(title + " is now in the list at the top of each chat.")))")
+            }
             let routed = m["kind"] as? String == "router"
             if routed, !(router["setups"] as? [[String: Any]] ?? []).contains(where: { $0["name"] as? String == name }) { return }
             let command = routed ? "ccr \(name) -- \"$@\"" : "\(name) \"$@\""
@@ -777,6 +796,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             else { list.append(["id": "added-" + name, "name": name, "family": "router", "note": "Added by you", "command": command]) }
             saveSetups(list)
             call("App.setups(\(js(shown(setups()))));App.said(\(js(name + " is now in the list at the top of each chat.")))")
+        case "local":
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let found = facts(["local"]) else { return }
+                DispatchQueue.main.async { self.router["local"] = found; self.call("App.local(\(js(found)))") }
+            }
         case "hideSetup":
             guard let id = m["id"] as? String else { return }
             var list = setups()
@@ -843,11 +867,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "peek": peek(tab, m["sid"] as? String ?? "")
         case "open": open(tab, m)
         case "iterm":
-            #if SELFTEST
-            print("OP iterm", m["sid"] ?? "", m["cwd"] ?? m["folder"] ?? "")
-            #else
             openInITerm(m)
-            #endif
         case "save": save(m)
         case "pending": publishApprovals(m)
         case "approved": noteApproval(m)
@@ -899,10 +919,31 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     struct Launch { let folder, command, display, title, sid, profile: String; let args: [String] }
 
+    /// Points Claude Code at a model app on this Mac. Given as settings, because an address in someone's own Claude settings
+    /// file beats the usual variables, and the chat would quietly go there instead. Every helper uses the same model.
+    func localSettings(_ server: String, _ wanted: String) -> (model: String, settings: [String: Any])? {
+        guard let app = (factsNow(["local", "--only", server]) as? [[String: Any]])?.first, let name = app["name"] as? String, app["running"] as? Bool == true else {
+            launchProblem = server == "lmstudio" ? "LM Studio is not answering. Open it, switch on its server (Developer, then Start server), and send your message again." : "Ollama is not running. Open it, then send your message again."
+            return nil
+        }
+        let models = app["models"] as? [[String: Any]] ?? []
+        guard let pick = wanted.isEmpty ? models.first : models.first(where: { $0["id"] as? String == wanted }), let model = pick["id"] as? String, let url = app["url"] as? String else {
+            launchProblem = app["locked"] as? Bool == true ? "\(name) asks for a key. Switch off Require Authentication in its server settings, then send your message again."
+                : models.isEmpty ? "\(name) has no models yet. Download one there, then send your message again." : "\(wanted) is no longer in \(name). Pick another model below the message box."
+            return nil
+        }
+        let known = pick["memory"] as? Int ?? 0, room = known > 0 ? known : 64000 // the least both makers suggest for this kind of work
+        var variables = ["ANTHROPIC_BASE_URL": url, "ANTHROPIC_AUTH_TOKEN": server, "ANTHROPIC_API_KEY": "", "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+                         "CLAUDE_CODE_MAX_CONTEXT_TOKENS": String(room), "CLAUDE_CODE_SUBAGENT_MODEL": model, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"]
+        for slot in ["OPUS", "SONNET", "HAIKU", "FABLE"] { variables["ANTHROPIC_DEFAULT_\(slot)_MODEL"] = model }
+        return (model, ["env": variables])
+    }
+
     /// Turns a request from the screens into a command. Only a known setup, a real folder and a proper chat id get through.
     func launch(_ m: [String: Any]) -> Launch? {
+        launchProblem = ""
         let profiles = (readJSON("profiles.json") as? [[String: Any]]) ?? []
-        guard let id = m["profile"] as? String, let command = profiles.first(where: { $0["id"] as? String == id })?["command"] as? String else { return nil }
+        guard let id = m["profile"] as? String, let setup = profiles.first(where: { $0["id"] as? String == id }), let command = setup["command"] as? String else { return nil }
         let folder = expanded(m["folder"] as? String ?? "")
         guard clean(folder, 2000) == folder, isFolder(folder) else { return nil }
         let store = storeOf(id)
@@ -919,10 +960,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             if !name.isEmpty { args += ["--name", name] }
         } else { return nil }
         if let mode = m["mode"] as? String, modes.contains(mode) { args += ["--permission-mode", mode] }
-        if let model = m["model"] as? String, isModel(model) { args += ["--model", model] }
+        var settings: [String: Any] = [:]
+        if let server = setup["server"] as? String {
+            guard let here = localSettings(server, m["model"] as? String ?? "") else { return nil }
+            settings = here.settings
+            args += ["--model", here.model]
+        } else if let model = m["model"] as? String, isModel(model) { args += ["--model", model] }
         if let effort = m["effort"] as? String, efforts.contains(effort) { args += ["--effort", effort] }
         // a side question: no tools, nothing saved, gone when its window closes
-        if m["side"] as? Bool == true { args += ["--no-session-persistence", "--strict-mcp-config", "--tools", "", "--settings", "{\"disableAllHooks\":true}"] }
+        if m["side"] as? Bool == true { args += ["--no-session-persistence", "--strict-mcp-config", "--tools", ""]; settings["disableAllHooks"] = true }
+        if !settings.isEmpty { args += ["--settings", js(settings)] }
         let typed = command.replacingOccurrences(of: "\"$@\"", with: args.map(quoted).joined(separator: " "))
         return Launch(folder: folder, command: command, display: "cd \(quoted(folder)) && \(typed)", title: clean(m["title"] as? String ?? "", 140), sid: sid, profile: id, args: args)
     }
@@ -944,7 +991,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     func open(_ tab: String, _ m: [String: Any]) {
         guard !tab.isEmpty, terminals[tab] == nil, let l = launch(m) else {
-            call("App.failed(\(js(tab)), 'That chat could not be opened. Check the folder still exists and the setup is in your setups file.')")
+            call("App.failed(\(js(tab)), \(js(launchProblem.isEmpty ? "That chat could not be opened. Check the folder still exists and the setup is in your setups file." : launchProblem)))")
             return
         }
         // your own shell runs the setup, so your own shortcuts and aliases work exactly as they do in iTerm
@@ -967,7 +1014,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
 
     func startChat(_ tab: String, _ m: [String: Any]) {
         guard !tab.isEmpty, chats[tab] == nil, let l = launch(m) else {
-            call("App.failed(\(js(tab)), 'That chat could not be started. Check the folder still exists and the setup is in your setups file.')")
+            call("App.failed(\(js(tab)), \(js(launchProblem.isEmpty ? "That chat could not be started. Check the folder still exists and the setup is in your setups file." : launchProblem)))")
             return
         }
         let stream = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio"]
@@ -1061,7 +1108,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     }
 
     func openInITerm(_ m: [String: Any]) {
-        guard let l = launch(m) else { call("App.failed('', 'That chat could not be opened in iTerm.')"); return }
+        guard let l = launch(m) else { return call("App.failed('', \(js(launchProblem.isEmpty ? "That chat could not be opened in iTerm." : launchProblem)))") }
         let script = ["on run argv", "tell application \"iTerm\"", "activate", "set w to (create window with default profile)",
                       "tell current session of w to write text (item 1 of argv)", "end tell", "end run"]
         record(l, "iterm")

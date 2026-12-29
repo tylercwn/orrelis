@@ -16,7 +16,7 @@ const App = (() => {
   const chatFor = sid => sid && C['c' + sid];
   const defaults = profile => { const d = store.get('defaults', {})[profile] || {}; return { model: d.model || '', effort: d.effort || '', ultracode: !!d.ultracode }; };
   /* new and reopened chats start in Auto (changeable in Settings). One provider tested never replied in Auto, so it is left out. */
-  const startMode = (profile, model) => { const mode = store.get('mode', 'auto'); return mode === 'auto' && providerOf({ profile, model: model ?? defaults(profile).model }).startsWith('unjailed') ? '' : mode; };
+  const startMode = (profile, model) => { const mode = store.get('mode', 'auto'); if (mode === 'auto' && kindOf(setupOf(profile)) === 'local') return ''; /* a small model should not be the one deciding what is safe */ return mode === 'auto' && providerOf({ profile, model: model ?? defaults(profile).model }).startsWith('unjailed') ? '' : mode; };
 
   const remoteTab = sid => [...tabs.values()].find(x => x.kind === 'chat' && x.sid === sid);
   function askingList() { return [...tabs.values()].filter(t => t.kind === 'chat').flatMap(ChatView.waiting); }
@@ -134,10 +134,17 @@ const App = (() => {
     requestAnimationFrame(() => focusBox(t));
     return t.id;
   }
+  /* a chat reopens on the model it had. After a model from elsewhere, the next setup has to be told to use its own */
+  function modelFor(t) {
+    if (t.model || !t.sid) return t.model || '';
+    const setup = setupOf(t.profile), kind = kindOf(setup), had = t.seen || C['c' + t.sid]?.m;
+    if (!had || kind === 'local' || !(family(had) === 'local' || kind === 'claude' && family(had) !== 'claude')) return '';
+    return routerSetup(setup)?.models.default || 'default';
+  }
   function ensure(t) {
     if (t.proc) return;
     t.proc = true; t.total = 0;
-    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, model: t.model, effort: t.effort, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
+    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, model: modelFor(t), effort: t.effort, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
   }
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
@@ -225,7 +232,7 @@ const App = (() => {
     try {
       const setups = PROFILES.map(p => {
         const slots = ChatView.choices({ profile: p.id })[0]?.[1] || [];
-        return { id: p.id, name: p.name, family: p.family, router: !!routerSetup(p), slots: slots.map(([value, name, detail]) => [value, detail && name.endsWith('slot') ? `${name}: ${detail}` : name]) };
+        return { id: p.id, name: p.name, family: p.family, router: !!routerSetup(p), kind: kindOf(p), slots: slots.map(([value, name, detail]) => [value, detail && (name.endsWith('slot') || p.server) ? `${name}: ${detail}` : name]) };
       });
       const providers = ROUTER.providers.map(p => ({ name: p.name, models: p.models.map(m => [`${p.name}/${m}`, nice(m.split('/').pop()), ChatView.priceText(`${p.name}/${m}`)]) }));
       const chats = {};
@@ -272,7 +279,8 @@ const App = (() => {
   /* model, effort and ultracode change straight away in a running chat; going back to "usual" needs a restart */
   function tune(t, patch) {
     Object.assign(t, patch);
-    if (t.proc) { if (patch.model === '' || patch.effort === '') { halt(t); ChatView.note(t, 'Your next message uses your usual setting.'); } else host({ op: 'tune', tab: t.id, ...patch }); }
+    if (t.proc) { if (patch.model && kindOf(setupOf(t.profile)) === 'local') { halt(t); ChatView.note(t, `Your next message uses ${ChatView.chipOf(t).model}.`); } /* its helpers use the same model, so they change with it */
+      else if (patch.model === '' || patch.effort === '') { halt(t); ChatView.note(t, 'Your next message uses your usual setting.'); } else host({ op: 'tune', tab: t.id, ...patch }); }
     usage(t); ChatView.paint(t); publishRemote();
   }
   function remove(t) { if (t.kind === 'term') { host({ op: 'close', tab: t.id }); t.term.dispose(); } else halt(t); t.el.remove(); tabs.delete(t.id); if (active === t.id) active = [...tabs.keys()].pop() || null; }
@@ -287,7 +295,7 @@ const App = (() => {
     if (!t.sid || (t.kind === 'chat' && !t.saved)) return toast('Send a first message, then you can switch.');
     const info = { title: t.title, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, only: t.only };
     remove(t);
-    if (t.kind === 'term') talk(info); else start(info, { resume: info.sid, folder: info.cwd, profile: info.profile, title: info.title, mode: t.mode ?? startMode(info.profile) });
+    if (t.kind === 'term') talk(info); else start(info, { resume: info.sid, folder: info.cwd, profile: info.profile, model: modelFor(t), title: info.title, mode: t.mode ?? startMode(info.profile) });
   }
 
   /* ----- opening chats ----- */
@@ -355,7 +363,7 @@ const App = (() => {
       [['Open it anyway', () => toITerm(t, mine, true)]]);
     if (mine) { if (mine.kind === 'term') { remove(mine); draw(); } else halt(mine); } /* never two writers from this app */
     ran.delete(t.sid); // iTerm owns it now
-    host({ op: 'iterm', resume: t.sid, folder: t.cwd, profile: t.profile, title: t.title, mode: mine?.mode ?? startMode(t.profile) });
+    host({ op: 'iterm', resume: t.sid, folder: t.cwd, profile: t.profile, model: modelFor(mine || t), title: t.title, mode: mine?.mode ?? startMode(t.profile) });
     toast('Opening in iTerm…');
   }
   function newChat(request, trusted) {
@@ -401,8 +409,10 @@ const App = (() => {
   }
   const money = v => '$' + (v < .01 ? v.toFixed(4) : v.toFixed(2));
   function costText(t) {
-    const v = store.get('costs', {})[t.sid];
-    if (!prefs().cost || v === undefined) return '';
+    const v = store.get('costs', {})[t.sid], setup = setupOf(t.profile);
+    if (!prefs().cost) return '';
+    if (kindOf(setup) === 'local') return localApp(setup)?.models.find(m => m.id === (t.model || localApp(setup).models[0].id))?.cloud ? '' : 'On this Mac, no charge';
+    if (v === undefined) return '';
     return routerName(setupOf(t.profile)) ? `This chat: ${money(v)}` : `This chat: about ${money(v)} at API prices`;
   }
   function addCost(sid, usd) { const all = store.get('costs', {}); all[sid] = (all[sid] || 0) + usd; store.set('costs', all); }
@@ -410,6 +420,7 @@ const App = (() => {
   /* after each reply: what it cost, and whether your router quietly used a different model */
   function tally(t, m) {
     const router = routerName(setupOf(t.profile));
+    if (kindOf(setupOf(t.profile)) === 'local') return;
     if (!router) { addCost(t.sid, Math.max(0, (m.total_cost_usd || 0) - t.total)); t.total = m.total_cost_usd || 0; host({ op: 'tune', tab: t.id, usage: true }); return; }
     const since = t.since; delete asked['spend' + router];
     setTimeout(() => { host({ op: 'info', kind: 'turn', key: t.id, client: 'Profile: ' + router, since }); usage(t); }, 1500);
@@ -729,6 +740,12 @@ const App = (() => {
       SETUPS.splice(0, SETUPS.length, ...list); PROFILES.splice(0, PROFILES.length, ...list.filter(p => !p.hidden));
       for (const t of tabs.values()) if (t.kind === 'chat') ChatView.repaintSetups(t);
       drawNav(); Settings.paint();
+    },
+    /* Ollama and LM Studio: what is running and what is in them, whenever a list that shows them opens */
+    local(list) {
+      ROUTER.local = list; const names = [...new Set([...store.get('localModels', []), ...list.flatMap(s => s.models.filter(m => !m.cloud).map(m => m.id))])].slice(-200);
+      if (names.length !== store.get('localModels', []).length) store.set('localModels', names);
+      repaint(); ChatView.recheck(); Settings.found(); publishRemote();
     },
     drawCommands() { paint(); load(); },
     /* called by the Mac side */

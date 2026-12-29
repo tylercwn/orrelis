@@ -2,6 +2,7 @@
 """Facts the chat screen shows about setups, usage and spending. Everything here only reads.
 
 `info.py setups`                     router setups and model names (never keys)
+`info.py local`                      Ollama and LM Studio on this Mac, and the models in them
 `info.py turn --client C --since T`  what a reply cost, and whether the router swapped the model
 `info.py spend --client C`           spending recorded by your router
 `info.py balance --provider P`       OpenRouter credit left (the app asks only when you switch it on)
@@ -66,7 +67,53 @@ def setups():
                   "models": [m for m in p.get("models") or [] if isinstance(m, str)]} for p in data.get("Providers") or []]
     path = os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
     commands = [{"name": "fcc-claude", "label": "Free Claude Code"}] if shutil.which("fcc-claude", path=path) else []
-    return {"setups": found, "providers": providers, "commands": commands}
+    return {"setups": found, "providers": providers, "commands": commands, "local": local()}
+
+
+# the apps that run models on this Mac and can speak to Claude Code themselves, at the addresses they use out of the box
+LOCAL = ({"id": "ollama", "name": "Ollama", "url": "http://localhost:11434", "app": "Ollama.app", "tool": "ollama"},
+         {"id": "lmstudio", "name": "LM Studio", "url": "http://localhost:1234", "app": "LM Studio.app", "tool": "lms"})
+NEARBY = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never by way of a proxy
+
+
+def ask(url):
+    with NEARBY.open(url, timeout=2) as answer:
+        return json.load(answer)
+
+
+def local(only=""):
+    """Which of those apps are here, whether each is answering, and its models. `memory` is known once a model is loaded."""
+    found = []
+    path = os.pathsep.join([os.environ.get("PATH", ""), "/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".lmstudio/bin")])
+    for server in LOCAL:
+        if only and server["id"] != only:
+            continue
+        here = {"id": server["id"], "name": server["name"], "url": server["url"], "running": False, "locked": False, "models": []}
+        here["installed"] = any((folder / server["app"]).exists() for folder in (Path("/Applications"), Path.home() / "Applications")) or bool(shutil.which(server["tool"], path=path))
+        try:
+            names = [str(m.get("id") or "") for m in ask(server["url"] + "/v1/models").get("data") or []]
+            here["running"] = True
+            size = memory(server)
+            here["models"] = [{"id": n, "cloud": n.endswith("cloud"), "memory": size.get(n, 0)} for n in names
+                              if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@:-]{0,150}", n) and "embed" not in n.lower()]
+            here["models"].sort(key=lambda m: m["cloud"])  # the first one is the usual one, so it is one that stays on this Mac
+        except urllib.error.HTTPError as error:
+            here["running"], here["locked"] = True, error.code in (401, 403)
+        except (OSError, ValueError, AttributeError):
+            pass
+        if here["installed"] or here["running"]:
+            found.append(here)
+    return found
+
+
+def memory(server):
+    """How much text each loaded model has room for, in tokens."""
+    try:
+        if server["id"] == "ollama":
+            return {m["name"]: int(m.get("context_length") or 0) for m in ask(server["url"] + "/api/ps").get("models") or []}
+        return {m["key"]: int(i["config"]["context_length"]) for m in ask(server["url"] + "/api/v1/models").get("models") or [] for i in m.get("loaded_instances") or []}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
 
 
 def plain(model):
@@ -214,6 +261,8 @@ def main(argv):
     what = argv[0] if argv else ""
     if what == "setups":
         result = setups()
+    elif what == "local":
+        result = local(options.get("--only", ""))
     elif what == "turn":
         result = turn(options.get("--client", ""), options.get("--since", "9"))
     elif what == "spend":

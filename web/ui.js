@@ -6,16 +6,19 @@ const ABOUT = {}; /* a line about each project, shown under its name: add your o
 const FAMILY = {claude:{n:'Claude subscription',c:'#a584ff',v:'var(--claude)'},router:{n:'OpenRouter',c:'#4f9dff',v:'var(--router)'},local:{n:'Local model',c:'#45d0bd',v:'var(--local)'}};
 const SETUPS = window.CC_PROFILES||[]; /* your setups, from profiles.json */
 const PROFILES = SETUPS.filter(p=>!p.hidden);
-const ROUTER = Object.assign({setups:[],providers:[]}, window.CC_ROUTER); /* what your router offers: names only */
+const ROUTER = Object.assign({setups:[],providers:[],local:[]}, window.CC_ROUTER); /* what your router offers: names only */
 const setupOf = id => SETUPS.find(p=>p.id===id);
 const routerName = p => p?.command.match(/^ccr ([\w.-]+) /)?.[1] || '';
 const routerSetup = p => ROUTER.setups.find(s=>s.name===routerName(p));
+/* 'claude' your plan, 'router' through CCR, 'local' a model app on this Mac, 'other' a command that decides for itself */
+const kindOf = p => p?.family==='claude' ? 'claude' : p?.server ? 'local' : routerName(p) ? 'router' : 'other';
+const localApp = p => ROUTER.local.find(s=>s.id===p?.server);
 const storeOf = p => p?.store ?? (p?.sharesChats===false ? p.id : ''); /* '' means it uses the shared chat folder */
 const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true,browser:'',links:'app',openChats:false}, store.get('prefs',{}));
-const family = m => m.startsWith('claude') ? 'claude' : 'router';
+const family = m => m.startsWith('claude') ? 'claude' : store.get('localModels',[]).includes(m) ? 'local' : 'router';
 const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(/-\d{8}$/,'').replace(/^claude-/,'');
   if(m.startsWith('claude')) return s.replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1').replace(/^./,c=>c.toUpperCase());
-  return s.replace(/-1017$/,'').split('-').map(w=>w.replace(/^./,c=>c.toUpperCase())).join(' ').replace('Deepseek','DeepSeek').replace(/\bGlm\b/,'GLM').replace(/\bGpt\b/,'GPT').replace(/Qwen(\d)/,'Qwen $1'); };
+  return s.replace(/-1017$/,'').split(/[-:@]/).map(w=>w.replace(/^./,c=>c.toUpperCase())).join(' ').replace('Deepseek','DeepSeek').replace(/\bGlm\b/,'GLM').replace(/\bGpt\b/,'GPT').replace(/Qwen(\d)/,'Qwen $1'); };
 const ago = d => d<.05?'Just now':d<1?Math.max(1,Math.round(d*24))+'h ago':d<1.5?'Yesterday':d<30?Math.round(d)+' days ago':d<45?'1 month ago':Math.round(d/30)+' months ago';
 const heat = d => d<1?1:d<7?.78:d<30?.5:.24;
 /* every dot in the app: [name, what it means, its colour, group]. Only colours you change are saved. */
@@ -482,7 +485,7 @@ const FIELDS=[
   {k:'when',label:'Last used',opts:[['','Any time'],['today','Today'],['week','Last 7 days'],['month','Last 30 days'],['quiet','Quiet for 30 days']]},
   {k:'born',label:'Started',opts:[['','Any time'],['week','Last 7 days'],['month','Last 30 days']]},
   {k:'does',label:'What happened in it',multi:true,opts:[['e','Changed files'],['r','Ran commands'],['w','Searched the web'],['a','Used helper agents'],['talk','Only talked']]},
-  {k:'model',label:'Model',multi:true,opts:[['claude','Any Claude'],['router','Any OpenRouter'],...MODELS.map(m=>[m,m])]},
+  {k:'model',label:'Model',multi:true,opts:[['claude','Any Claude'],['router','Any OpenRouter'],['local','Any local model'],...MODELS.map(m=>[m,m])]},
   {k:'size',label:'Length',multi:true,opts:[['s','Short, under 30 messages'],['m','30 to 200'],['l','Long, 200 or more']]},
   {k:'flags',label:'Also',multi:true,opts:[['star','Starred'],['missing','Folder not found']]},
   {k:'sort',label:'Order by',opts:[['recent','Last used'],['used','Most used'],['long','Longest'],['old','Least recently used'],['name','Name']]}];
@@ -491,7 +494,7 @@ const TEST={
   when:(c,v)=>v==='today'?c.d<1:v==='week'?c.d<7:v==='month'?c.d<30:c.d>=30,
   born:(c,v)=>c.born<(v==='week'?7:30),
   does:(c,v)=>v==='talk'?!/[er]/.test(c.does):c.does.includes(v),
-  model:(c,v)=>v==='claude'||v==='router'?family(c.m)===v:nice(c.m)===v,
+  model:(c,v)=>v==='claude'||v==='router'||v==='local'?family(c.m)===v:nice(c.m)===v,
   size:(c,v)=>v==='s'?c.n<30:v==='m'?c.n>=30&&c.n<200:c.n>=200,
   flags:(c,v)=>v==='star'?!!(STARS[c.id]||STARS['d:'+c.f]||STARS['P:'+P[c.pid].name]):!!c.x};
 const SORTS={recent:(a,b)=>a.d-b.d,used:(a,b)=>b.days-a.days||b.asks-a.asks||a.d-b.d,long:(a,b)=>b.n-a.n,old:(a,b)=>b.d-a.d,name:(a,b)=>a.t.localeCompare(b.t)};
