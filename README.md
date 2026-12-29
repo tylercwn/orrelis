@@ -171,6 +171,8 @@ Open **Settings > Phone** and follow the four steps. Each turns green when it is
 
 The page starts again whenever Orrelis opens. Add Orrelis to your login items (there is a button for it in the same place) and it comes back by itself after a restart.
 
+**If the page opens blank on an iPhone:** switch on [VPN On Demand](https://tailscale.com/docs/features/client/ios-vpn-on-demand) in the Tailscale app, so it reconnects by itself.
+
 **If your phone cannot open it:** check that Tailscale is switched on on the phone, that both devices use the same Tailscale account, and that the Mac is awake with step 2 saying **Running**.
 
 **Lost a phone?** **Disconnect every phone** makes the old link and code useless. Remove the phone from your Tailscale account as well.

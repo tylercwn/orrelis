@@ -768,12 +768,13 @@ async function openSheet(kind) {
   paintSheet(); sheet(true);
 }
 const findCommands = q => [['btw', 'Ask a side question in its own window; it is not added to this chat'], ...data.state.commands.filter(([n]) => n !== 'btw')].filter(([n]) => n.toLowerCase().includes(q)).sort((a, b) => b[0].toLowerCase().startsWith(q) - a[0].toLowerCase().startsWith(q));
+const REREAD = '<p class="note">Switching makes the new model re-read this whole chat, so your next message is slower and uses more.</p>';
 function paintSheet() {
   const body = $('#sheetBody');
   if (sheetKind === 'commands') { body.innerHTML = findCommands($('#sheetFind').value.trim().toLowerCase().replace(/^\//, '')).map(([n, d]) => opt('command', n, '/' + n, d, false)).join('') || '<p class="empty">No commands found. Open a chat on the Mac once to fetch them.</p>'; return; }
   const info = chatInfo(view.sid); if (!info) return;
   if (sheetKind === 'profile') {
-    body.innerHTML = data.state.setups.map(s => opt('profile', s.id, s.name, { router: 'Through your router', local: 'Models on your Mac', other: '' }[s.kind] ?? 'Claude plan', s.id === info.profile)).join('')
+    body.innerHTML = REREAD + data.state.setups.map(s => opt('profile', s.id, s.name, { router: 'Through your router', local: 'Models on your Mac', other: '' }[s.kind] ?? 'Claude plan', s.id === info.profile)).join('')
       + (info.busy ? '<p class="note">Claude is working in this chat. Changing the setup waits until it stops.</p>' : '<p class="note">A new setup applies from your next message.</p>');
   } else if (sheetKind === 'effort') {
     body.innerHTML = data.state.efforts.map(([v, n]) => opt('effort', v, n, '', v === (info.effort || ''))).join('')
@@ -795,7 +796,7 @@ function paintSheet() {
     } else {
       html = setup.slots.filter(([v, n]) => `${v} ${n}`.toLowerCase().includes(q)).map(([v, n]) => opt('model', v, n, '', v === info.model)).join('') || '<p class="empty">Nothing matches.</p>';
     }
-    body.innerHTML = html;
+    body.innerHTML = (q ? '' : REREAD) + html;
   }
 }
 async function pick(kind, value) {

@@ -331,3 +331,5 @@ html.vibrant .app.web-left.webopen .top{padding-left:10px}
 .guide{max-height:min(56vh,520px);overflow:auto;font-size:13.5px;line-height:1.5;outline:none;padding-right:8px}.guide p{margin:0}.guide h3{margin:16px 0 6px;font-size:14px}.guide :is(ol,ul){margin:0;padding-left:20px;display:grid;gap:6px}.guide a{color:var(--glow,#a584ff);overflow-wrap:anywhere}
 .csrow{display:flex;gap:8px;align-items:center}.csrow input[type=range]{flex:1;min-width:0}.csrow .field{width:84px;flex:none;text-align:center;padding:6px 8px}.csize p{margin:0;line-height:1.4}.csnote{margin:0 10px 10px}
 .compacted summary{cursor:pointer}.compacted .told{text-align:left;max-height:50vh;overflow:auto;margin-top:8px;padding:10px 12px;border:.5px solid var(--hair);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mswitch{margin:8px 4px 0;font-size:12px;line-height:1.4;color:var(--warn)}.mswitch b{font-weight:650}
+.sendrow .cost{flex:0 50 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sendrow>button:not(.chipbtn){flex:none}
