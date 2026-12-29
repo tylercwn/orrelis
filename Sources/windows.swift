@@ -23,7 +23,7 @@ extension Controller {
         var found: [String: [String: Any]] = [:]
         for window in otherWindows() { for (sid, chat) in window where chat["proc"] as? Bool == true { found[sid] = chat } }
         elsewhere = found
-        let now = js(found.mapValues { chat in chat.filter { ["profile", "model", "effort", "mode", "ultracode", "waits"].contains($0.key) } }.sorted { $0.key < $1.key }.map { [$0.key, js($0.value.sorted { $0.key < $1.key }.map { [$0.key, $0.value] })] })
+        let now = js(found.mapValues { chat in chat.filter { ["profile", "model", "effort", "mode", "ultracode", "compact", "waits"].contains($0.key) } }.sorted { $0.key < $1.key }.map { [$0.key, js($0.value.sorted { $0.key < $1.key }.map { [$0.key, $0.value] })] })
         guard now != toldWindows else { return }
         toldWindows = now
         shareState()
@@ -64,7 +64,7 @@ extension Controller {
     func relay(_ m: [String: Any]) {
         guard let n = m["n"] as? String, let sid = m["sid"] as? String, isUUID(sid) else { return }
         let id = String(format: "%016llx", UInt64(Date().timeIntervalSince1970 * 1e9)) + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        var body = m.filter { ["sid", "text", "pics", "before", "stop", "now", "tune", "profile", "model", "effort", "mode", "ultracode"].contains($0.key) }
+        var body = m.filter { ["sid", "text", "pics", "before", "stop", "now", "tune", "profile", "model", "effort", "mode", "ultracode", "compact"].contains($0.key) }
         body["id"] = id
         body["at"] = Date().timeIntervalSince1970
         guard drop(body, in: "inbox", as: id) else { return call("App.relayed(\(js(n)),false,'The message could not be passed on.')") }

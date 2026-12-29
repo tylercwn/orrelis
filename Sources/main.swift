@@ -980,6 +980,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
             args += ["--model", here.model]
         } else if let model = m["model"] as? String, isModel(model) { args += ["--model", model] }
         if let effort = m["effort"] as? String, efforts.contains(effort) { args += ["--effort", effort] }
+        // how full a chat gets before it is compacted. Claude Code ignores sizes outside this range
+        if let size = m["compact"] as? Int, (100_000...1_000_000).contains(size) { settings["autoCompactWindow"] = size }
         // a side question: no tools, nothing saved, gone when its window closes
         if m["side"] as? Bool == true { args += ["--no-session-persistence", "--strict-mcp-config", "--tools", ""]; settings["disableAllHooks"] = true }
         if !settings.isEmpty { args += ["--settings", js(settings)] }

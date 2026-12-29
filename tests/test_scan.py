@@ -181,5 +181,17 @@ class NewMessages(unittest.TestCase):
         self.assertEqual(new(), 1)
 
 
+class Compacted(unittest.TestCase):
+    def test_sizes_go_with_the_summary(self):
+        sid = SID.replace("1111", "7777")
+        path = TMP / "chats" / "-Users-x-Work-Demo" / f"{sid}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        edge = {"type": "system", "subtype": "compact_boundary", "compactMetadata": {"preTokens": 349398, "postTokens": 67454}}
+        path.write_text(line("user", "hi") + json.dumps(edge) + "\n" + line("user", "The story so far", isCompactSummary=True) + line("user", "next"))
+        items = scan.history(sid)["items"]
+        path.unlink()
+        self.assertEqual([i.get("sizes") for i in items], [None, [349398, 67454], None])
+
+
 if __name__ == "__main__":
     unittest.main()

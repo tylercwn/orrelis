@@ -95,6 +95,9 @@ const ChatView = (() => {
     return el;
   }
   const note = (t, text) => put(t, 'note', '', esc(text));
+  /* one line where the chat was compacted; the summary Claude carries on from is folded inside it */
+  const compacted = (t, before, after) => put(t, 'note compacted', '', `<details><summary>Chat compacted${before && after ? `<span class="soft">: ${sizeName(before)} to ${sizeName(after)}</span>` : ''}</summary><div class="told"></div></details>`);
+  const summary = (el, text) => { el.querySelector('.told').innerHTML = md(text); };
   const warn = (t, text) => put(t, 'warn', '', esc(text));
   /* Files travel as a short list of their locations at the end of a message, so saved chats can show them again. */
   const FILES = /(?:^|\n\n)\[Attached files\]\n((?:\/[^\n]+(?:\n|$))+)$/;
@@ -156,7 +159,9 @@ const ChatView = (() => {
       }
       return;
     }
-    if (r.isCompactSummary) return note(t, 'Earlier conversation was summarised here.');
+    if (r.isCompactSummary || r.isSynthetic && t.shrunk) { /* live, it comes looking like a message from you */
+      summary(t.shrunk || compacted(t, ...(r.sizes || [])), flat(blocks)); t.shrunk = null; return;
+    }
     const listed = blocks.some(b => b.type === 'text' && FILES.test(b.text)); /* the pictures are drawn from their files */
     for (const b of blocks) {
       if (b.type === 'tool_result') { result(t, b.tool_use_id, b.content, b.is_error); continue; }
@@ -166,9 +171,10 @@ const ChatView = (() => {
       const s = b.text.trim(), tag = name => s.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1];
       if (tag('command-name') !== undefined) you(t, `${tag('command-name')} ${tag('command-args') || ''}`.trim());
       else if (tag('bash-input') !== undefined) { put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(tag('bash-input'))}</code>`); const out = `${tag('bash-stdout') || ''}${tag('bash-stderr') || ''}`.trim(); if (out) t.log.lastElementChild.insertAdjacentHTML('beforeend', `<details class="out"><summary>Result</summary><pre>${esc(short(out))}</pre></details>`); }
+      else if (/^\s*Compacted\b/.test(tag('local-command-stdout') || '')) continue; /* the folded line says so already */
       else if (tag('local-command-stdout') !== undefined) put(t, 'claude', '', md(tag('local-command-stdout')));
       else if (s.startsWith('[Request interrupted')) note(t, 'Stopped.');
-      else if (s && !s.startsWith('<') && !s.startsWith('Caveat:')) you(t, s);
+      else if (s && !r.isSynthetic && !s.startsWith('<') && !s.startsWith('Caveat:')) you(t, s);
     }
   }
   function load(t, data) {
@@ -312,7 +318,8 @@ const ChatView = (() => {
       if (r?.rate_limits) App.limits(r.rate_limits);
       if (r?.session && !t.side) t.total = r.session.total_cost_usd || 0;
     }
-    else if (m.type === 'system' && m.subtype === 'compact_boundary') note(t, 'Conversation shortened.');
+    else if (m.type === 'system' && m.subtype === 'compact_boundary') t.shrunk = compacted(t, m.compact_metadata?.pre_tokens, m.compact_metadata?.post_tokens);
+    else if (m.type === 'system' && m.subtype === 'status') { if (m.status === 'compacting') status(t, 'Compacting the chat'); else if (m.compact_result) status(t, 'Working'); }
     else if (m.type === 'result') {
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
       else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
@@ -347,6 +354,25 @@ const ChatView = (() => {
     const head = (words[0] || '').replace(/[-\d].*$/, '') || words[0] || '';
     return [head.length > 6 ? head.slice(0, 5) + '..' : head, ...words.flatMap(w => w.match(/\d+(?:[.-]\d+)*/g) || [])].join(' ').trim() || words.join(' ');
   };
+  /* ----- how big a chat gets before Claude Code compacts it. It takes 100K to 1M and quietly ignores anything else ----- */
+  const SMALL = 100000, BIG = 1000000, sizeName = n => !n ? 'Usual' : n >= BIG ? +(n / BIG).toFixed(1) + 'M' : n < 1000 ? 'under 1K' : Math.round(n / 1000) + 'K';
+  const readSize = text => { const m = String(text).trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([km]?)$/i); if (!m) return NaN; const n = +m[1], u = m[2].toLowerCase(); return Math.round(u === 'm' ? n * BIG : u === 'k' || n <= 1000 ? n * 1000 : n); };
+  const sizeBox = (n, extra = '') => `<div class="effort csize"><b class="ename">${n ? `Compacts near ${sizeName(n)}` : 'Usual'}</b><div class="csrow"><input type="range" data-size min="100" max="1000" step="25" value="${(n || 400000) / 1000}" aria-label="Compact size, in thousands of tokens"><input class="field" data-sizetext value="${n ? sizeName(n) : ''}" placeholder="Usual" aria-label="Compact size, for example 250K"></div><div class="ticks soft small"><span>100K</span><span>1M</span></div>
+    <p class="soft small">When a chat reaches this size, Claude sums up the older part and carries on. Smaller uses less of your allowance, but Claude forgets details sooner.${n ? '' : ' Usual leaves it to your Claude Code settings.'}</p><div class="csrow"><button type="button" class="plain" data-usualsize ${n ? '' : 'disabled'}>Use usual</button>${extra}</div></div>`;
+  /* the slider and the box follow each other; pick gets 0 for usual */
+  function sizing(root, pick) {
+    root.addEventListener('input', e => { if (!e.target.matches('[data-size]')) return; const n = e.target.value * 1000; root.querySelector('[data-sizetext]').value = sizeName(n); root.querySelector('.csize .ename').textContent = `Compacts near ${sizeName(n)}`; });
+    root.addEventListener('change', e => {
+      if (e.target.matches('[data-size]')) return pick(e.target.value * 1000);
+      if (!e.target.matches('[data-sizetext]')) return;
+      const text = e.target.value.trim(), n = readSize(text); if (!text || /^usual$/i.test(text)) return pick(0);
+      if (n >= SMALL && n <= BIG) return pick(n);
+      root.querySelector('.csize .ename').textContent = 'Pick a size from 100K to 1M'; e.target.select(); /* a toast would be behind Settings */
+    });
+    root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-sizetext]')) { e.preventDefault(); e.target.blur(); } }); /* Return would close Settings */
+    root.addEventListener('click', e => { if (e.target.closest('[data-usualsize]')) pick(0); });
+  }
+  const compactBox = t => { const room = localApp(setupOf(t.profile))?.models.find((m, i) => t.model ? m.id === t.model : !i)?.memory; return sizeBox(t.compact, `<button type="button" class="plain" data-compactnow ${t.saved && !t.busy ? '' : 'disabled'}>Compact now</button>`) + (room && room <= SMALL ? `<p class="soft small csnote">This model has ${sizeName(room)} of memory, so its chats compact before that whatever you pick.</p>` : ''); };
   const effortName = value => (EFFORTS.find(e => e[0] === (value || '')) || EFFORTS[0])[1];
   /* the setup's short name and the model really in use for a chat (the setup's own model when nothing is picked) */
   const chipOf = t => {
@@ -366,6 +392,7 @@ const ChatView = (() => {
     const chip = q('[data-menu=model]');
     chip.textContent = (model ? `${label} : ${short}` : label) + ' ▾';
     chip.title = model ? `${label} · ${model}` : label;
+    q('[data-menu=compact]').textContent = `Compact: ${sizeName(t.compact)} ▾`;
     q('[data-menu=effort]').textContent = `Effort: ${effortName(t.effort)}${t.ultracode && claude ? ' + Ultracode' : ''} ▾`;
     t.paintBlind?.();
     q('.cost').textContent = App.costText(t);
@@ -437,6 +464,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
     pop.dataset.which = which; pop.hidden = false;
     pop.classList.toggle('sheet', which === 'model');
     if (which === 'model') { pop.innerHTML = sheet(t); if (PROFILES.some(p => p.server)) host({ op: 'local' }); return; }
+    if (which === 'compact') { pop.innerHTML = compactBox(t); return; }
     const claude = setupOf(t.profile)?.family === 'claude';
     pop.innerHTML = `<div class="effort"><b class="ename">${effortName(t.effort)}</b><input type="range" data-effort min="0" max="${EFFORTS.length - 1}" step="1" value="${Math.max(0, EFFORTS.findIndex(e => e[0] === (t.effort || '')))}" aria-label="Effort"><div class="ticks soft small">${EFFORTS.map(e => `<span>${e[1]}</span>`).join('')}</div>${claude ? `<label class="opt"><input type="checkbox" data-ultra ${t.ultracode ? 'checked' : ''}><span><b>Ultracode</b><span class="soft small">Claude may run teams of helpers on big tasks. Uses much more of your allowance.</span></span></label>` : ''}</div>`;
   }
@@ -454,7 +482,7 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
 <div class="cfoot"><div class="working" role="status"></div><div class="agents" aria-label="Agents" hidden></div><div class="slash" hidden></div><div class="pop" hidden></div>
 <div class="composer"><div class="cbar"><div class="seg" role="group" aria-label="How much Claude asks first">${MODES.map(([v, n, help]) => `<button type="button" data-perm="${v}" title="${help}">${n}</button>`).join('')}</div><div class="usage"></div></div>
 <div class="files" hidden></div><div class="blind small" role="status" hidden></div><div class="bhint soft small" hidden></div><textarea rows="1" placeholder="Message Claude.  / for commands, ! to run something yourself"></textarea>
-<div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
+<div class="sendrow"><button type="button" class="chipbtn" data-menu="model"></button><button type="button" class="chipbtn" data-menu="effort"></button><button type="button" class="chipbtn" data-menu="compact" title="How big the chat gets before it is compacted"></button><span class="grow"></span><span class="cost soft small num"></span><button class="plain" data-stop hidden>Stop</button><button class="primary send" data-send aria-label="Send" title="Send">↑</button></div></div></div>`;
     t.log = t.el.querySelector('.clog'); t.box = t.el.querySelector('textarea'); t.newest = stick(t.log); t.files = [];
     const tray = t.el.querySelector('.composer .files');
     const paintTray = () => { tray.hidden = !t.files.length; tray.innerHTML = t.files.map(f => fileTile(f, `<button type="button" class="unfile" data-drop="${esc(f)}" aria-label="Remove ${esc(tail(f))}">×</button>`)).join(''); fetchTiles(tray); t.paintBlind(); };
@@ -532,6 +560,8 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
       pop.querySelectorAll('.mrow').forEach(r => { r.hidden = !r.dataset.find.includes(find); });
       pop.querySelectorAll('.mlist section').forEach(s => { s.hidden = !s.querySelector('.mrow:not([hidden])'); });
     });
+    sizing(pop, n => { App.tune(t, { compact: n }); if (pop.dataset.which === 'compact') pop.innerHTML = compactBox(t); });
+    pop.addEventListener('click', e => { if (!e.target.closest('[data-compactnow]')) return; pop.hidden = true; App.submit(t, '/compact', () => {}); });
     pop.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') pop.hidden = true; });
     pop.addEventListener('input', e => { if (e.target.matches('[data-effort]')) pop.querySelector('.ename').textContent = EFFORTS[e.target.value][1]; });
     pop.addEventListener('change', e => {
@@ -557,5 +587,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, recheck() { document.querySelectorAll('.pop.sheet').forEach(p => { if (p.hidden || p.dataset.which !== 'model' || p.contains(document.activeElement) && document.activeElement.matches('input')) return; const t = App.all().find(x => x.el?.contains(p)); if (t && kindOf(setupOf(t.profile)) === 'local') p.innerHTML = sheet(t); }); }, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
+  return { sizeBox, sizing, md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, recheck() { document.querySelectorAll('.pop.sheet').forEach(p => { if (p.hidden || p.dataset.which !== 'model' || p.contains(document.activeElement) && document.activeElement.matches('input')) return; const t = App.all().find(x => x.el?.contains(p)); if (t && kindOf(setupOf(t.profile)) === 'local') p.innerHTML = sheet(t); }); }, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
 })();

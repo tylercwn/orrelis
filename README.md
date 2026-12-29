@@ -68,6 +68,7 @@ Every chat is still a Claude Code chat, whichever model answers. Orrelis does no
 - **Commands log:** every terminal command Claude ran, searchable, with the reason it gave and the files it changed. Passwords and keys are blanked out.
 - **Photos and files:** drag them into a chat or paste them. They stay where they are on your Mac and show up in the conversation. A pasted screenshot has no file of its own, so it is kept in the app's `Pasted pictures` folder. If the model you picked can't see pictures, the app says so before you send and suggests ones in the same setup that can.
 - **Steps stay out of the way:** commands and file edits fold into one line, so you read what Claude says. Open the line to see them all.
+- **Compacting under control:** when a long chat is shortened, you see one line, with Claude's summary folded inside. **Compact**, beside Effort, sets how big this chat gets first (100K to 1M) or compacts it now. **Settings > Chat > Model and behaviour** sets the size for each setup.
 - **Watch agents work:** each helper agent Claude starts gets a box above the message box. Click it to see its instructions, commands and results as they happen.
 - **Replies appear as they are written**, including in a second window showing the same chat. Type, stop Claude or press Allow in either window.
 - **Send now:** a message you send while Claude is working waits its turn. **Send now** stops the current work and starts on your message at once.

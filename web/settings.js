@@ -25,6 +25,7 @@ const Settings = (() => {
     $('#mSetup').innerHTML = profileOptions(editing);
     $('#mModel').innerHTML = `<option value="">Usual (your own setting)</option>` + groups.map(([head, list]) => { const rows = options(list.map(([v, n, detail]) => [v, detail && (n.endsWith('slot') || setupOf(editing)?.server) ? `${n}: ${detail}` : n]), d.model || ''); return head ? `<optgroup label="${esc(head)}">${rows}</optgroup>` : rows; }).join('');
     $('#mEffort').innerHTML = options(ChatView.EFFORTS.map(([v, n]) => [v, v ? n : 'Usual (your own setting)']), d.effort || '');
+    $('#mCompact').innerHTML = ChatView.sizeBox(d.compact || 0);
     $('#mUltraRow').hidden = !claude; $('#mUltra').checked = !!d.ultracode;
     $('#mMode').innerHTML = options(ChatView.MODES.map(([v, n, help]) => [v, `${n}: ${help}`]), store.get('mode', 'auto'));
     $('#mSend').value = prefs().send;
@@ -118,6 +119,7 @@ const Settings = (() => {
     else if (d.box) { SIDE.off = el.checked ? SIDE.off.filter(k => k !== d.box) : [...SIDE.off, d.box]; saveSide(); }
     else if (d.pref) { setPref(d.pref, el.checked); if (d.pref === 'openChats') drawNav(); }
   });
+  ChatView.sizing($('#mCompact'), n => { setDefault({ compact: n }); $('#mCompact').innerHTML = ChatView.sizeBox(n); });
   $('#sRecent').innerHTML = options([3, 5, 8, 10, 15].map(n => [n, `${n} chats`]), 5);
   $('#sWords').innerHTML = options([1, 2, 3, 4, 5, 6].map(n => [n, `Last ${n} word${n === 1 ? '' : 's'}`]), 3);
   /* ----- adding a setup to the list at the top of a chat ----- */

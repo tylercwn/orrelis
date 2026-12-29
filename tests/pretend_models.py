@@ -82,7 +82,7 @@ class Server(BaseHTTPRequestHandler):
             out.append({"type": "tool_use", "id": f"toolu_{len(messages)}{abs(hash(said)) % 10**8}", "name": "Bash", "input": {"command": command, "description": "Try a command"}})
         else:
             out.append({"type": "text", "text": f"Answer from {model} on {KIND}." + (" The tool worked." if done else "")})
-        stop, usage = ("tool_use" if out[-1]["type"] == "tool_use" else "end_turn"), {"input_tokens": 100, "output_tokens": 20}
+        stop, usage = ("tool_use" if out[-1]["type"] == "tool_use" else "end_turn"), {"input_tokens": max(100, len(json.dumps(messages)) // 4), "output_tokens": 20}
         base = {"id": "msg_pretend", "type": "message", "role": "assistant", "model": model, "stop_sequence": None}
         if not body.get("stream"):
             return self.reply(200, {**base, "content": out, "stop_reason": stop, "usage": usage})

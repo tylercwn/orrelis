@@ -14,7 +14,7 @@ const App = (() => {
   const uuid = () => ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const profileName = id => setupOf(id)?.name || id;
   const chatFor = sid => sid && C['c' + sid];
-  const defaults = profile => { const d = store.get('defaults', {})[profile] || {}; return { model: d.model || '', effort: d.effort || '', ultracode: !!d.ultracode }; };
+  const defaults = profile => { const d = store.get('defaults', {})[profile] || {}; return { model: d.model || '', effort: d.effort || '', ultracode: !!d.ultracode, compact: d.compact || 0 }; };
   /* new and reopened chats start in Auto (changeable in Settings). One provider tested never replied in Auto, so it is left out. */
   const startMode = (profile, model) => { const mode = store.get('mode', 'auto'); if (mode === 'auto' && kindOf(setupOf(profile)) === 'local') return ''; /* a small model should not be the one deciding what is safe */ return mode === 'auto' && providerOf({ profile, model: model ?? defaults(profile).model }).startsWith('unjailed') ? '' : mode; };
 
@@ -142,9 +142,11 @@ const App = (() => {
     return routerSetup(setup)?.models.default || 'default';
   }
   function ensure(t) {
+    if (t.renew && !t.busy && !Agents.summary(t).some(a => a.state === 'running')) halt(t); /* a new compact size is only read when Claude starts */
     if (t.proc) return;
+    t.renew = false;
     t.proc = true; t.total = 0;
-    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, model: modelFor(t), effort: t.effort, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
+    host({ op: 'chat', tab: t.id, folder: t.cwd, profile: t.profile, mode: t.mode, name: t.name || '', title: t.title, model: modelFor(t), effort: t.effort, compact: t.compact, ultracode: t.ultracode && setupOf(t.profile)?.family === 'claude', [t.saved ? 'resume' : 'new']: t.sid });
   }
   /* chats this app has run itself: an "open elsewhere" mark on one of these is our own */
   const ran = new Set();
@@ -203,7 +205,7 @@ const App = (() => {
       if (t.kind !== 'chat' || !t.saved && !away[t.sid]) continue;
       const out = !t.proc && elsewhere(t.sid), was = !!t.mirror, set = away[t.sid];
       if (out !== was) { t.mirror = out; if (out) t.stamp = -1; else { t.sent = []; ChatView.peeked(t, {}); host({ op: 'history', tab: t.id, sid: t.sid, limit: t.limit }); } }
-      if (out && set) for (const k of ['profile', 'model', 'effort', 'mode', 'ultracode']) if (set[k] !== undefined) t[k] = set[k];
+      if (out && set) for (const k of ['profile', 'model', 'effort', 'mode', 'ultracode', 'compact']) if (set[k] !== undefined) t[k] = set[k];
       if (out || was) { t.waits = out && set?.waits || []; ChatView.waits(t); }
       if (out !== was || out && set) { ChatView.where(t, !out ? '' : set ? 'window' : 'app'); ChatView.paint(t); }
     }
@@ -239,7 +241,7 @@ const App = (() => {
       for (const t of tabs.values()) {
         if (t.kind !== 'chat' || t.side || !t.sid) continue;
         const c = ChatView.chipOf(t);
-        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, proc: !!t.proc, mode: t.mode || '', ultracode: !!t.ultracode, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), waits: t.waits || [], ran: t.ranHere || [] };
+        chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, proc: !!t.proc, mode: t.mode || '', ultracode: !!t.ultracode, compact: t.compact || 0, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), waits: t.waits || [], ran: t.ranHere || [] };
       }
       const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: phonePinned().map(id => id.slice(1)), pinSync: PHONEPINS.sync, pinOrder: SIDE.pinOrder, names: SIDE.names };
       const text = JSON.stringify(data);
@@ -279,7 +281,8 @@ const App = (() => {
   /* model, effort and ultracode change straight away in a running chat; going back to "usual" needs a restart */
   function tune(t, patch) {
     Object.assign(t, patch);
-    if (t.proc) { if (patch.model && kindOf(setupOf(t.profile)) === 'local') { halt(t); ChatView.note(t, `Your next message uses ${ChatView.chipOf(t).model}.`); } /* its helpers use the same model, so they change with it */
+    if (patch.compact !== undefined) { t.renew = t.proc; saveSession(); }
+    else if (t.proc) { if (patch.model && kindOf(setupOf(t.profile)) === 'local') { halt(t); ChatView.note(t, `Your next message uses ${ChatView.chipOf(t).model}.`); } /* its helpers use the same model, so they change with it */
       else if (patch.model === '' || patch.effort === '') { halt(t); ChatView.note(t, 'Your next message uses your usual setting.'); } else host({ op: 'tune', tab: t.id, ...patch }); }
     usage(t); ChatView.paint(t); publishRemote();
   }
@@ -295,7 +298,7 @@ const App = (() => {
     if (!t.sid || (t.kind === 'chat' && !t.saved)) return toast('Send a first message, then you can switch.');
     const info = { title: t.title, sid: t.sid, cwd: t.cwd, folder: t.folder, profile: t.profile, only: t.only };
     remove(t);
-    if (t.kind === 'term') talk(info); else start(info, { resume: info.sid, folder: info.cwd, profile: info.profile, model: modelFor(t), title: info.title, mode: t.mode ?? startMode(info.profile) });
+    if (t.kind === 'term') talk(info); else start(info, { resume: info.sid, folder: info.cwd, profile: info.profile, model: modelFor(t), title: info.title, mode: t.mode ?? startMode(info.profile), compact: t.compact ?? defaults(info.profile).compact });
   }
 
   /* ----- opening chats ----- */
@@ -363,14 +366,14 @@ const App = (() => {
       [['Open it anyway', () => toITerm(t, mine, true)]]);
     if (mine) { if (mine.kind === 'term') { remove(mine); draw(); } else halt(mine); } /* never two writers from this app */
     ran.delete(t.sid); // iTerm owns it now
-    host({ op: 'iterm', resume: t.sid, folder: t.cwd, profile: t.profile, model: modelFor(mine || t), title: t.title, mode: mine?.mode ?? startMode(t.profile) });
+    host({ op: 'iterm', resume: t.sid, folder: t.cwd, profile: t.profile, model: modelFor(mine || t), title: t.title, mode: mine?.mode ?? startMode(t.profile), compact: mine?.compact ?? defaults(t.profile).compact });
     toast('Opening in iTerm…');
   }
   function newChat(request, trusted) {
     const { folder, profile, mode, name, where, draft } = request;
     if (!trusted && !ALL.some(c => c.f === folder)) return ask('Do you trust this folder?', `Claude has not been used in ${folder} from here before. It may run settings and scripts found inside it.`, [['I trust it', () => newChat(request, true)]]);
     const sid = uuid();
-    if (where === 'iterm') return host({ op: 'iterm', new: sid, folder, profile, mode: mode || startMode(profile), name, title: name || 'New chat' });
+    if (where === 'iterm') return host({ op: 'iterm', new: sid, folder, profile, mode: mode || startMode(profile), name, title: name || 'New chat', compact: defaults(profile).compact });
     return talk({ fresh: true, title: name || 'New chat', name, sid, cwd: folder, folder, profile, mode, draft, only: storeOf(setupOf(profile)) });
   }
   const helper = () => newChat({ folder: '~', profile: chosen(''), mode: 'manual', name: 'Add a model provider', where: 'app', draft: HELPER });
@@ -594,7 +597,7 @@ const App = (() => {
   function saveSession() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved }));
+      const list = [...tabs.values()].filter(x => x.kind === 'chat' && x.sid).map(x => ({ sid: x.sid, title: x.title, cwd: x.cwd, folder: x.folder, profile: x.profile, mode: x.mode, only: x.only, saved: x.saved, compact: x.compact !== defaults(x.profile).compact ? x.compact : undefined }));
       store.set('session', { view: S.view, tabs: list, active: tabs.get(active)?.sid || '' });
     }, 300);
   }
@@ -602,7 +605,7 @@ const App = (() => {
     const s = store.get('session', null); if (!s) return;
     for (const x of s.tabs || []) {
       const c = chatFor(x.sid); if (!c || c.x || x.fork) continue; /* before 1.7 an unsent fork was only a tab, never a chat */
-      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false });
+      talk({ title: x.title || c.t, sid: x.sid, cwd: x.cwd || c.cwd, folder: x.folder || c.f, profile: x.profile || resumeProfile(c), only: x.only || c.only, n: c.n, mode: x.mode, saved: x.saved !== false, fresh: x.saved === false, ...(x.compact === undefined ? {} : { compact: x.compact }) });
     }
     const back = s.view === 'term' ? (tabs.size ? 'term' : 'graph') : s.view === 'tree' ? 'appr' : s.view || 'graph';
     if (back === 'term') { const t = [...tabs.values()].find(x => x.sid === s.active) || [...tabs.values()].pop(); if (t) show(t.id); }
@@ -698,6 +701,7 @@ const App = (() => {
         if (!ChatView.MODES.some(m => m[0] === patch.mode)) return 'bad';
         setMode(t, patch.mode); ChatView.paint(t);
       }
+      if (patch.compact !== undefined) { const n = +patch.compact; if (n && !(n >= 1e5 && n <= 1e6)) return 'bad'; tune(t, { compact: n }); }
       if (patch.ultracode !== undefined) {
         if (setupOf(t.profile)?.family !== 'claude') return 'bad';
         tune(t, { ultracode: patch.ultracode === 'true' });

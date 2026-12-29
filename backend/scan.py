@@ -356,17 +356,22 @@ def clipped(value):
 def history(sid, limit=300):
     """The last messages of one chat, for the chat screen."""
     found = [p for root, _ in stores() for p in root.glob("*/" + sid + ".jsonl")]
-    items = []
+    items, sizes = [], []
     for path in found[:1]:
         for line in path.open(errors="replace"):
             try:
                 record = json.loads(line)
             except ValueError:
                 continue
+            if record.get("subtype") == "compact_boundary":  # comes just before the summary it belongs to
+                meta = record.get("compactMetadata") or {}
+                sizes = [meta.get("preTokens"), meta.get("postTokens")]
             if record.get("type") not in ("user", "assistant") or record.get("isSidechain"):
                 continue
             items.append({"type": record["type"], "ts": record.get("timestamp"), "content": (record.get("message") or {}).get("content"),
                           "isMeta": bool(record.get("isMeta")), "isCompactSummary": bool(record.get("isCompactSummary"))})
+            if record.get("isCompactSummary"):
+                items[-1]["sizes"] = sizes
     return {"items": [clipped(i) for i in items[-limit:]], "earlier": max(0, len(items) - limit)}
 
 

@@ -419,7 +419,7 @@ extension Controller {
                 continue
             }
             if m["tune"] as? Bool == true {
-                let patch = ["profile", "model", "effort", "mode", "ultracode"].reduce(into: [String: Any]()) { if let v = m[$1] as? String { $0[$1] = v } }
+                let patch = ["profile", "model", "effort", "mode", "ultracode", "compact"].reduce(into: [String: Any]()) { if let v = m[$1] as? String { $0[$1] = v } }
                 web.callAsyncJavaScript("return App.remoteTune(sid, patch)", arguments: ["sid": sid, "patch": patch], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", code == "ok" ? "Changed." : why[code] ?? "That did not work.")
