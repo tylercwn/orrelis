@@ -34,6 +34,7 @@ const Settings = (() => {
   function paint() {
     const p = prefs();
     paintModel(); ChatView.paintSettings(); paintDots();
+    $('#sOpen').innerHTML = tick('openChats', 'Always show open chats', 'Every chat you have open stays in Recents, even past the number above. Chats waiting for your answer always show.', p.openChats);
     $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words;
     $('#sBoxes').innerHTML = Object.entries(BOXES).map(([k, n]) => `<label class="tick"><input type="checkbox" data-box="${k}" ${SIDE.off.includes(k) ? '' : 'checked'}><span><b>${n}</b></span></label>`).join('');
     $('#sPinSync').innerHTML = `<label class="tick"><input type="checkbox" id="pinSync" ${PHONEPINS.sync ? 'checked' : ''}><span><b>Sync pinned chats with my phone</b><span class="soft small">${PHONEPINS.sync ? 'Your phone and this Mac show the same pinned chats. Pin or unpin on either one.' : 'Your phone keeps its own pinned chats. Switch this on and it shows the ones from this Mac.'}</span></span></label>`;
@@ -115,7 +116,7 @@ const Settings = (() => {
     else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
     else if (el.id === 'sWords') { SIDE.words = +el.value; saveSide(); }
     else if (d.box) { SIDE.off = el.checked ? SIDE.off.filter(k => k !== d.box) : [...SIDE.off, d.box]; saveSide(); }
-    else if (d.pref) setPref(d.pref, el.checked);
+    else if (d.pref) { setPref(d.pref, el.checked); if (d.pref === 'openChats') drawNav(); }
   });
   $('#sRecent').innerHTML = options([3, 5, 8, 10, 15].map(n => [n, `${n} chats`]), 5);
   $('#sWords').innerHTML = options([1, 2, 3, 4, 5, 6].map(n => [n, `Last ${n} word${n === 1 ? '' : 's'}`]), 3);

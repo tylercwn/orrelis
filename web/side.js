@@ -52,9 +52,9 @@ function navChat(c, label, waiting) {
 const boxes = (level, list) => `<div class="boxes" data-level="${level}">${list.map(([key, name, html]) => `<div class="gap" data-key="${esc(key)}"><button class="grip" aria-label="Move ${esc(name)} up or down" title="Drag to move the box below">≡</button></div><section class="box" data-key="${esc(key)}">${html}</section>`).join('')}</div>`;
 
 function drawRecent(waiting) {
-  const asking = new Set(waiting.map(a => a.sid)), opened = openSids();
-  /* recent chats is also where your open chats live: they sort to the top and stay visible */
-  const rows = [...ALL].sort((a, b) => ((asking.has(b.sid) || opened.has(b.sid)) - (asking.has(a.sid) || opened.has(a.sid))) || a.d - b.d).slice(0, Math.max(SIDE.recent, asking.size, opened.size));
+  /* the number in Settings is the limit. Only chats waiting for an answer go past it, and open ones too if you switch that on */
+  const asking = new Set(waiting.map(a => a.sid)), opened = prefs().openChats ? openSids() : new Set(), first = new Set([...asking, ...opened]);
+  const rows = [...ALL].sort((a, b) => first.has(b.sid) - first.has(a.sid) || a.d - b.d).slice(0, Math.max(SIDE.recent, first.size));
   /* a brand-new chat that is asking before it has been read from disk */
   const unsaved = waiting.filter(a => !C['c' + a.sid]).map(a => `<section class="navgroup" aria-label="${esc(a.title)} is waiting"><div class="navrow"><button class="item" data-goto="${a.tab}"><i class="lamp" style="--c:var(--d-ask,var(--warn))"></i><span class="grow clip">${esc(a.title)}</span></button></div>${askRow(a)}</section>`).join('');
   return unsaved + rows.map(c => navChat(c, c.t, waiting)).join('');
