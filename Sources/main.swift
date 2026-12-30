@@ -952,6 +952,20 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         return (model, ["env": variables])
     }
 
+    /// Claude Code repeats "... output style is active" before every step, and each copy stays in the chat. Here the style and its
+    /// reminder go into the starting instructions instead, so they are there once. nil leaves it to Claude Code.
+    func styleFile(_ folder: String, _ command: String, _ note: String, _ words: String) -> String? {
+        guard ["once", "never"].contains(note), !command.contains("system-prompt") else { return nil }
+        let parts = command.split(separator: " "), setup = parts.first == "ccr" && parts.count > 1 ? String(parts[1]) : ""
+        guard let style = factsNow(["style", "--folder", folder, "--setup", setup]) as? [String: Any], let name = style["name"] as? String, let text = style["text"] as? String else { return nil }
+        let usual = "{style} output style is active. Remember to follow the specific guidelines for this style."
+        let reminder = note == "never" ? "" : "\n\n" + (words.isEmpty ? usual : String(words.prefix(500))).replacingOccurrences(of: "{style}", with: name)
+        let place = support.appendingPathComponent("styles"), file = place.appendingPathComponent(name.map { $0.isLetter || $0.isNumber || "-_".contains($0) ? String($0) : "-" }.joined().prefix(80) + ".txt")
+        try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        guard (try? Data("# Output Style: \(name)\n\(text)\(reminder)\n".utf8).write(to: file, options: .atomic)) != nil else { return nil }
+        return file.path
+    }
+
     /// Turns a request from the screens into a command. Only a known setup, a real folder and a proper chat id get through.
     func launch(_ m: [String: Any]) -> Launch? {
         launchProblem = ""
@@ -982,6 +996,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         if let effort = m["effort"] as? String, efforts.contains(effort) { args += ["--effort", effort] }
         // how full a chat gets before it is compacted. Claude Code ignores sizes outside this range
         if let size = m["compact"] as? Int, (100_000...1_000_000).contains(size) { settings["autoCompactWindow"] = size }
+        if let note = m["styleNote"] as? String, let file = styleFile(folder, command, note, m["styleText"] as? String ?? "") {
+            settings["outputStyle"] = "default"
+            args += ["--append-system-prompt-file", file]
+        }
         // a side question: no tools, nothing saved, gone when its window closes
         if m["side"] as? Bool == true { args += ["--no-session-persistence", "--strict-mcp-config", "--tools", ""]; settings["disableAllHooks"] = true }
         if !settings.isEmpty { args += ["--settings", js(settings)] }

@@ -70,6 +70,37 @@ def setups():
     return {"setups": found, "providers": providers, "commands": commands, "local": local()}
 
 
+def home_of(setup):
+    """The folder Claude Code reads its settings from when it is started through this router setup, or without one."""
+    for p in (config().get("profile") or {}).get("profiles", []) if setup else []:
+        if p.get("name") == setup and p.get("agent") == "claude-code":
+            if p.get("scope") != "global":
+                return CCR / "profiles" / str(p.get("id")) / "claude"
+            return Path(p.get("settingsFile") or "~/.claude/settings.json").expanduser().parent
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def style(folder, setup=""):
+    """The output style a chat in this folder would use, if it can be given once instead of being repeated before every step."""
+    own, project = home_of(setup), Path(folder) / ".claude"
+    name = ""
+    for file in (project / "settings.local.json", project / "settings.json", own / "settings.json"):
+        try:
+            name = json.loads(file.read_text()).get("outputStyle") or ""
+        except (OSError, ValueError, AttributeError):
+            continue
+        if name:
+            break
+    for root in (project, own) if name else ():
+        for file in sorted((root / "output-styles").glob("*.md")):
+            head = re.match(r"---\n(.*?)\n---\n?(.*)", file.read_text(errors="replace"), re.S)
+            facts = dict(re.findall(r"^([\w-]+):[ \t]*[\"']?(.*?)[\"']?[ \t]*$", head[1], re.M)) if head else {}
+            if name in (facts.get("name"), file.stem):
+                # a style without this line replaces Claude Code's own coding instructions, which only Claude Code can do
+                return {"name": name, "text": head[2].strip()} if head and facts.get("keep-coding-instructions", "").lower() == "true" else {}
+    return {}
+
+
 # the apps that run models on this Mac and can speak to Claude Code themselves, at the addresses they use out of the box
 LOCAL = ({"id": "ollama", "name": "Ollama", "url": "http://localhost:11434", "app": "Ollama.app", "tool": "ollama"},
          {"id": "lmstudio", "name": "LM Studio", "url": "http://localhost:1234", "app": "LM Studio.app", "tool": "lms"})
@@ -263,6 +294,8 @@ def main(argv):
         result = setups()
     elif what == "local":
         result = local(options.get("--only", ""))
+    elif what == "style":
+        result = style(options.get("--folder", ""), options.get("--setup", ""))
     elif what == "turn":
         result = turn(options.get("--client", ""), options.get("--since", "9"))
     elif what == "spend":

@@ -1,5 +1,6 @@
 const DATA = window.CC_DATA||[];
-const host = m => window.webkit?.messageHandlers?.cc?.postMessage(m);
+/* every way of starting Claude carries your choice about the output style reminder */
+const host = m => window.webkit?.messageHandlers?.cc?.postMessage(['chat', 'open', 'iterm'].includes(m.op) ? { ...m, styleNote: prefs().styleNote, styleText: prefs().styleText } : m);
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ABOUT = {}; /* a line about each project, shown under its name: add your own */
@@ -14,7 +15,7 @@ const routerSetup = p => ROUTER.setups.find(s=>s.name===routerName(p));
 const kindOf = p => p?.family==='claude' ? 'claude' : p?.server ? 'local' : routerName(p) ? 'router' : 'other';
 const localApp = p => ROUTER.local.find(s=>s.id===p?.server);
 const storeOf = p => p?.store ?? (p?.sharesChats===false ? p.id : ''); /* '' means it uses the shared chat folder */
-const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true,browser:'',links:'app',openChats:false}, store.get('prefs',{}));
+const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true,browser:'',links:'app',openChats:false,styleNote:'once',styleText:''}, store.get('prefs',{}));
 const family = m => m.startsWith('claude') ? 'claude' : store.get('localModels',[]).includes(m) ? 'local' : 'router';
 const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(/-\d{8}$/,'').replace(/^claude-/,'');
   if(m.startsWith('claude')) return s.replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1').replace(/^./,c=>c.toUpperCase());

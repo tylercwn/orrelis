@@ -29,6 +29,7 @@ const Settings = (() => {
     $('#mUltraRow').hidden = !claude; $('#mUltra').checked = !!d.ultracode;
     $('#mMode').innerHTML = options(ChatView.MODES.map(([v, n, help]) => [v, `${n}: ${help}`]), store.get('mode', 'auto'));
     $('#mSend').value = prefs().send;
+    $('#mNote').value = prefs().styleNote; $('#mNoteText').value = prefs().styleText; $('#mNoteRow').hidden = prefs().styleNote !== 'once';
     $('#mUsual').textContent = editing === chosen('') ? 'New chats start with this setup.' : '';
     $('#mMakeUsual').hidden = editing === chosen('');
   }
@@ -110,6 +111,8 @@ const Settings = (() => {
     else if (el.id === 'mUltra') setDefault({ ultracode: el.checked });
     else if (el.id === 'mMode') store.set('mode', el.value);
     else if (el.id === 'mSend') setPref('send', el.value);
+    else if (el.id === 'mNote') { setPref('styleNote', el.value); $('#mNoteRow').hidden = el.value !== 'once'; App.renew(); }
+    else if (el.id === 'mNoteText') { setPref('styleText', el.value.trim()); App.renew(); }
     else if (el.id === 'sBrowser') { setPref('browser', el.value); Links.ask(); }
     else if (el.id === 'sLinks') setPref('links', el.value);
     else if (el.id === 'pinSync') { syncPins(el.checked); paint(); $('#pinSync').focus(); }

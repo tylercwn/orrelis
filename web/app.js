@@ -614,6 +614,7 @@ const App = (() => {
   requestAnimationFrame(() => requestAnimationFrame(restoreSession));
 
   return {
+    renew() { for (const t of tabs.values()) if (t.kind === 'chat') t.renew = t.proc; }, /* read again when Claude next starts */
     ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, helper, windows,
     setSetup: there(setSetup, v => ({ profile: v })), setMode: there(setMode, v => ({ mode: v })), tune: there(tune, v => v),
     relayed(n, ok, why) { relays.get(n)?.(ok, why); relays.delete(n); },

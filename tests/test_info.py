@@ -121,5 +121,22 @@ class Fork(unittest.TestCase):
             info.fork(str(source), str(target), "Again")
         self.assertEqual([p.name for p in target.parent.iterdir()], [target.name])
 
+class Style(unittest.TestCase):
+    def test_only_styles_that_can_be_given_once(self):
+        folder = TMP / "work"
+        styles = folder / ".claude" / "output-styles"
+        styles.mkdir(parents=True)
+        (styles / "a.md").write_text("---\nname: Short one\nkeep-coding-instructions: true\n---\n\nBe brief.\n")
+        (styles / "b.md").write_text("---\nname: other\n---\nTeach me.\n")
+
+        def pick(name):
+            (folder / ".claude" / "settings.json").write_text(json.dumps({"outputStyle": name}))
+            return info.style(str(folder), "none")
+
+        self.assertEqual(pick("Short one"), {"name": "Short one", "text": "Be brief."})
+        self.assertEqual(pick("a")["text"], "Be brief.")
+        self.assertEqual([pick("other"), pick("Explanatory")], [{}, {}])
+
+
 if __name__ == "__main__":
     unittest.main()
