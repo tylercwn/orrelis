@@ -393,8 +393,22 @@ const App = (() => {
   const meter = (label, percent, text) => `<div class="ubar"><span>${label}</span><i><b style="width:${clamp(percent, 0, 100)}%"></b></i><em>${text}</em></div>`;
   const resets = stamp => stamp ? `, resets ${new Date(stamp).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
   const planBar = (label, w) => w ? `<span class="ubar" title="${label}: ${Math.round(w.utilization)}% used${resets(w.resets_at)}"><span>${label}</span><i><b style="width:${clamp(w.utilization, 0, 100)}%"></b></i><em>${Math.round(w.utilization)}%</em></span>` : '';
-  function usageHtml(t) {
-    if (!prefs().usage) return '';
+  /* how full a chat is. Full means the point where Claude Code compacts it. That point depends only on the setup, model and compact size, so it is remembered for chats that are not running */
+  const roomKey = t => [t.profile, t.model || '', t.compact || ''].join('|');
+  function filled(t, used, room) {
+    if (room) { const all = store.get('rooms', {}); if (all[roomKey(t)] !== room) { all[roomKey(t)] = room; store.set('rooms', all); } }
+    if (used) t.used = used;
+    ChatView.paint(t);
+  }
+  function contextBar(t) {
+    if (!t.used) return '';
+    const room = store.get('rooms', {})[roomKey(t)] || t.compact, size = ChatView.sizeName(t.used);
+    if (!room) return `<span class="ubar bare" title="This chat holds ${size} tokens. The bar appears after your next message."><span>Context</span><em>${size}</em></span>`;
+    const pc = Math.min(100, Math.round(100 * t.used / room));
+    return `<span class="ubar${pc >= 80 ? ' high' : ''}" title="Context: ${size} of ${ChatView.sizeName(room)} tokens used. At 100% Claude compacts the chat."><span>Context</span><i><b style="width:${pc}%"></b></i><em>${pc}%</em></span>`;
+  }
+  const usageHtml = t => prefs().usage ? contextBar(t) + planHtml(t) : '';
+  function planHtml(t) {
     const setup = setupOf(t.profile), router = routerName(setup);
     if (setup?.family === 'claude') {
       const l = CLAUDE?.limits;
@@ -618,7 +632,7 @@ const App = (() => {
     ask, open, newChat, draw, marks, show, saveSession, commandsFor, update, submit, interrupt, helper, windows,
     setSetup: there(setSetup, v => ({ profile: v })), setMode: there(setMode, v => ({ mode: v })), tune: there(tune, v => v),
     relayed(n, ok, why) { relays.get(n)?.(ok, why); relays.delete(n); },
-    repaint, usageHtml, costText, info,
+    repaint, usageHtml, filled, costText, info,
     /* files dropped or pasted: the Mac side sends where they are */
     dropping(on) { $('#terms').classList.toggle('dropping', on && fronted()); },
     attach(paths) { const t = tabs.get(active); if (!fronted() || t?.kind !== 'chat') return toast('Open a chat first, then drop files into it.'); if (paths.length) t.addFiles(paths); },

@@ -1070,6 +1070,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         if m["side"] as? Bool != true {
             if m["ultracode"] as? Bool == true { chat.control(["subtype": "apply_flag_settings", "settings": ["ultracode": true]]) }
             chat.control(["subtype": "get_usage"]) // plan limits, and what this chat had cost before today's messages
+            chat.control(["subtype": "get_context_usage"]) // how full the chat is; answered on this Mac, no request to the model
             record(l, "app")
         }
         call("App.started(\(js(tab)),\(js(redact(l.display))))")
@@ -1085,6 +1086,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         if let on = m["ultracode"] as? Bool { settings["ultracode"] = on }
         if !settings.isEmpty { chat.control(["subtype": "apply_flag_settings", "settings": settings]) }
         if m["usage"] as? Bool == true { chat.control(["subtype": "get_usage"]) }
+        if m["context"] as? Bool == true || m["model"] != nil { chat.control(["subtype": "get_context_usage"]) }
     }
 
     /// Adds a side question and its answer to memory.md in the chat's folder. Only ever adds to the end.

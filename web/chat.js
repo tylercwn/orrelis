@@ -184,6 +184,7 @@ const ChatView = (() => {
     const typing = t.mirror && t.stream, raw = t.raw; /* a reply still being written in the other window stays on screen */
     t.log.innerHTML = ''; t.uses.clear(); t.stream = null; t.raw = '';
     if (data.earlier) t.log.insertAdjacentHTML('beforeend', `<div class="msg note"><button class="plain" data-tool="earlier">Show ${data.earlier.toLocaleString()} earlier messages</button></div>`);
+    if (data.used) App.filled(t, data.used);
     for (const r of data.items) take(t, r);
     for (const id of opened) t.uses.get(id)?.setAttribute('open', '');
     for (const id of runs) t.uses.get(id)?.closest('.steps')?.setAttribute('open', '');
@@ -289,8 +290,10 @@ const ChatView = (() => {
     const html = `<span>${esc(t.shown)}…<i aria-hidden="true">${secs < 3 ? '' : secs < 60 ? ` ${secs}s` : ` ${Math.floor(secs / 60)}m ${secs % 60}s`}</i></span>`; if (el.was !== html) { el.was = html; el.innerHTML = html; }
   }
   setInterval(() => { const t = App.tab(App.active()); if (t?.busy && t.kind === 'chat') tell(t); }, 1000);
+  const tokens = u => u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0) : 0;
   function live(t, m) {
     if (Agents.live(t, m)) return; /* helpers Claude starts have their own boxes */
+    if (m.type === 'assistant' && !t.side && tokens(m.message?.usage)) App.filled(t, tokens(m.message.usage));
     /* the model Claude Code actually started with, for the button in the corner */
     if (m.type === 'system' && m.subtype === 'init' && m.model) { t.seen = m.model; paint(t); return; }
     if (m.type === 'stream_event') {
@@ -316,11 +319,13 @@ const ChatView = (() => {
       if (r?.commands?.length) store.set('commands', r.commands.map(c => [c.name, String(c.description || '').slice(0, 90)]));
       if (r?.models?.length && !t.side) { t.models = r.models; paint(t); }
       if (r?.rate_limits) App.limits(r.rate_limits);
+      if (r?.maxTokens && !t.side) App.filled(t, tokens(r.apiUsage) || t.saved && r.totalTokens, r.isAutoCompactEnabled && r.autoCompactThreshold || r.maxTokens);
       if (r?.session && !t.side) t.total = r.session.total_cost_usd || 0;
     }
-    else if (m.type === 'system' && m.subtype === 'compact_boundary') t.shrunk = compacted(t, m.compact_metadata?.pre_tokens, m.compact_metadata?.post_tokens);
+    else if (m.type === 'system' && m.subtype === 'compact_boundary') { t.shrunk = compacted(t, m.compact_metadata?.pre_tokens, m.compact_metadata?.post_tokens); App.filled(t, m.compact_metadata?.post_tokens); }
     else if (m.type === 'system' && m.subtype === 'status') { if (m.status === 'compacting') status(t, 'Compacting the chat'); else if (m.compact_result) status(t, 'Working'); }
     else if (m.type === 'result') {
+      if (!t.side) host({ op: 'tune', tab: t.id, context: true });
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
       else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
       t.stream?.classList.remove('typing'); clearTimeout(t.drawing); t.drawing = 0; t.stream = null; t.said = false; share(t, '', '', true);
@@ -587,5 +592,5 @@ ${router ? `<div class="mfind"><input type="search" placeholder="Find a model or
   /* for the phone page: the commands typed with "/", and what a model costs */
   const commands = () => store.get('commands', BUILTIN).filter(c => c[0] !== 'btw');
   const priceText = id => priceOf(id) ? stepText(priceOf(id)) + ' a step' : '';
-  return { sizeBox, sizing, md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, recheck() { document.querySelectorAll('.pop.sheet').forEach(p => { if (p.hidden || p.dataset.which !== 'model' || p.contains(document.activeElement) && document.activeElement.matches('input')) return; const t = App.all().find(x => x.el?.contains(p)); if (t && kindOf(setupOf(t.profile)) === 'local') p.innerHTML = sheet(t); }); }, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
+  return { sizeBox, sizeName, sizing, md, isPicture: f => PICTURE.test(f), withFiles, canSee, brief, peeked, commands, priceText, preview, mount, mountSide, load, take, you, note, warn, put, busy, paint, choices, recheck() { document.querySelectorAll('.pop.sheet').forEach(p => { if (p.hidden || p.dataset.which !== 'model' || p.contains(document.activeElement) && document.activeElement.matches('input')) return; const t = App.all().find(x => x.el?.contains(p)); if (t && kindOf(setupOf(t.profile)) === 'local') p.innerHTML = sheet(t); }); }, chipOf, effortName, repaintSetups, waiting, answer: decide, paintSettings, live(t, m) { t.moving = true; live(t, m); t.moving = false; }, same, waits, where, MODES, EFFORTS };
 })();

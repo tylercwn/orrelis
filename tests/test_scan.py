@@ -188,9 +188,15 @@ class Compacted(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         edge = {"type": "system", "subtype": "compact_boundary", "compactMetadata": {"preTokens": 349398, "postTokens": 67454}}
         path.write_text(line("user", "hi") + json.dumps(edge) + "\n" + line("user", "The story so far", isCompactSummary=True) + line("user", "next"))
-        items = scan.history(sid)["items"]
+        found = scan.history(sid)
+        self.assertEqual([i.get("sizes") for i in found["items"]], [None, [349398, 67454], None])
+        self.assertEqual(found["used"], 67454)  # how full the chat is, until the next reply says
+        reply = {"type": "assistant", "message": {"content": "ok", "usage": {"input_tokens": 2, "cache_read_input_tokens": 70000, "output_tokens": 98}}}
+        helper = dict(reply, isSidechain=True, message={"content": "x", "usage": {"input_tokens": 5}})
+        with path.open("a") as out:
+            out.write(json.dumps(reply) + "\n" + json.dumps(helper) + "\n")
+        self.assertEqual(scan.history(sid)["used"], 70100)
         path.unlink()
-        self.assertEqual([i.get("sizes") for i in items], [None, [349398, 67454], None])
 
 
 if __name__ == "__main__":

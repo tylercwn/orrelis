@@ -117,9 +117,12 @@ main{background:rgba(21,21,25,.80)}
 .cfoot .bhint{margin:6px 4px 0}
 .cbar{margin:0;gap:8px;flex-wrap:wrap}
 .cbar .seg button{padding:2px 9px}
-.usage{flex:1;min-width:0;margin:0;display:flex;gap:12px;align-items:center;justify-content:flex-end;white-space:nowrap;overflow:hidden}
-.usage .ubar{grid-template-columns:auto 40px auto;gap:5px;font-size:11px}
-.usage>span{overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:11px}
+.usage{flex:1;min-width:110px;height:17px;margin:0;display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;white-space:nowrap;overflow:hidden;container-type:inline-size} /* what does not fit wraps out of sight whole, last first */
+.usage .ubar{grid-template-columns:auto 40px minmax(0,auto);gap:5px;font-size:11px;line-height:17px}
+.usage .bare{grid-template-columns:auto auto}.usage .high b{background:#ff9f0a}.usage .high em{color:#ff9f0a}
+@container (max-width:380px){.usage .ubar:not(.bare){grid-template-columns:auto 20px minmax(0,auto)}}
+.usage div.ubar,.usage>.soft{flex:1 1 60px;max-width:max-content}.usage div.ubar{flex-basis:130px}
+.usage>.soft,.usage em{overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:11px;line-height:17px}.usage>.soft:empty{display:none}
 .sendrow{display:flex;gap:6px;align-items:center}
 .sendrow .chipbtn{padding:5px 11px;border-radius:9px;background:rgba(255,255,255,.10);font-size:12px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .sendrow .chipbtn:hover{background:rgba(255,255,255,.18)}
