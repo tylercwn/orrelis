@@ -3,9 +3,13 @@ const SIDE = Object.assign({ order: ['spaces', 'projects', 'setups', 'recent', '
 const PINS = store.get('pinned', []);
 /* the phone shows these same pins, or keeps a list of its own */
 const PHONEPINS = Object.assign({ sync: true, list: null }, store.get('phonePins', {}));
+/* chats pinned to the top of the sidebar, in a grid of up to ten. One list in one file, so every window and the phone agree */
+const TOPS = store.get('topPins', []);
+const TOPSYNC = Object.assign({ sync: true }, store.get('topSync', {}));
+if (!SIDE.order.includes('top')) { const at = SIDE.order.indexOf('recent'); SIDE.order.splice(at < 0 ? 0 : at, 0, 'top'); }
 const phonePinned = () => PHONEPINS.sync ? PINS : PHONEPINS.list || [];
 function syncPins(on) { PHONEPINS.sync = on; if (!on) PHONEPINS.list ||= [...PINS]; store.set('phonePins', PHONEPINS); }
-const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', recent: 'Recents', pinned: 'Pinned chats' };
+const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', top: 'Pinned to top', recent: 'Recents', pinned: 'Pinned chats' };
 const DOTS = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
 const BROWSER = { chrome: 'the Claude Chrome extension', playwright: 'the Playwright extension' };
 let gripping = null;
@@ -18,6 +22,18 @@ function pinToggle(id) {
   if (i < 0) PINS.push(id); else PINS.splice(i, 1);
   store.set('pinned', PINS); drawNav(); App.repaint(); toast(i < 0 ? 'Pinned to the sidebar.' : 'Unpinned.');
 }
+/* the grid at the top: separate from Pin chat, which puts a chat in its folder's box */
+const topMax = () => SIDE.topMax || 10;
+const isTopped = id => TOPS.includes(id);
+function topToggle(id) {
+  if (!C[id]) return toast('You can pin it once it has its first reply.');
+  const i = TOPS.indexOf(id);
+  if (i >= 0) TOPS.splice(i, 1);
+  else if (TOPS.length >= topMax()) return toast(`Pinned to top already holds ${TOPS.length}. Unpin one first, or raise the number in Settings.`);
+  else TOPS.push(id);
+  store.set('topPins', TOPS); drawNav(); toast(i < 0 ? 'Pinned to the top.' : 'Removed from the top.');
+}
+const syncTopPins = on => { TOPSYNC.sync = on; store.set('topSync', TOPSYNC); publishRemote(); };
 /* renames the chat in Claude Code as well, so it has the same name everywhere */
 function renameChat(id) { const c = C[id]; if (c) askName(c.t, name => host({ op: 'rename', sid: c.sid, name })); }
 /* a fresh chat in the same folder, with the setup that project usually starts with */
@@ -25,7 +41,7 @@ function newBeside(id) { const c = C[id]; if (c.x) return toast('This folder has
 const goToTab = id => host({ op: 'browsertab', id: C[id].tab || '', page: C[id].page || '' });
 function chatMenu(id, button) {
   const r = button.getBoundingClientRect();
-  popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)],
+  popMenu([...(BROWSER[C[id]?.web] ? [['Go to browser tab', () => goToTab(id)]] : []), [isPinned(id) ? 'Unpin chat' : 'Pin chat', () => pinToggle(id)], [isTopped(id) ? 'Remove from the top' : 'Pin to top', () => topToggle(id)], ['Rename', () => renameChat(id)], ['Fork', () => App.forkFrom(id)],
     ['New chat in this folder', () => newBeside(id)], ['Open in Finder', () => host({ op: 'folder', path: C[id].cwd })], ['Open in iTerm', () => App.open(id, { where: 'iterm' })]], r.left, r.bottom + 4);
 }
 /* a dot, orange for Claude's Chrome extension and red for Playwright. A click brings that tab to the front; the three-dot menu does the same. */
@@ -68,18 +84,25 @@ function drawPinned(waiting) {
     return [f, name, `<h3 class="pname" title="${esc(f)}"><button type="button" class="fname clip" data-folder="${esc(f)}">${esc(name)}</button><button class="pencil" data-rename="${esc(f)}" aria-label="Rename ${esc(name)}">✎</button></h3>${groups.get(f).map(c => navChat(c, lastWords(c.t, SIDE.words), waiting)).join('')}`]; }));
 }
 
+/* what you have pinned to the top: two across, and only the ones that are there */
+function drawTop() {
+  const list = TOPS.filter(id => C[id]).slice(0, topMax()).map(id => C[id]);
+  return list.length ? `<div class="topgrid">${list.map(c => `<button type="button" class="topcard${activeSid() === c.sid ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)} · ${esc(c.f)}">${lamp(c)}<span class="tclip">${esc(c.t)}</span></button>`).join('')}</div>` : '';
+}
+
 function drawNav() {
   const nav = $('#nav');
   if (gripping || nav.querySelector('input.rename')) return;
-  const waiting = typeof App === 'undefined' ? [] : App.asking(), n = g => projects.filter(p => !g || p.group === g).length;
+  const waiting = typeof App === 'undefined' ? [] : App.asking(), n = g => projects.filter(p => !g || p.group === g).length, topHtml = drawTop();
   const body = {
+    top: () => topHtml,
     spaces: () => [null, ...GROUPS].map(g => `<button class="item" data-space="${esc(g || '')}" aria-current="${S.space === g}"><span class="grow clip">${esc(g || 'All work')}</span><span class="num">${n(g)}</span></button>`).join(''),
     projects: () => projects.slice(0, 6).map(p => `<button class="item" data-project="${p.id}" aria-current="${S.view === 'project' && S.sel === p.id}">${lamp(p.chats)}<span class="grow clip">${esc(p.name)}</span></button>`).join(''),
     setups: () => PROFILES.map(m => `<button class="item" data-sel="m:${esc(m.id)}"><span class="grow clip">${esc(m.name)}</span>${m.id === chosen() ? '<span class="num">Usual</span>' : ''}</button>`).join(''),
     recent: () => drawRecent(waiting),
     pinned: () => drawPinned(waiting),
   };
-  const keys = [...SIDE.order.filter(k => body[k]), ...Object.keys(body).filter(k => !SIDE.order.includes(k))].filter(k => !SIDE.off.includes(k));
+  const keys = [...SIDE.order.filter(k => body[k]), ...Object.keys(body).filter(k => !SIDE.order.includes(k))].filter(k => !SIDE.off.includes(k) && !(k === 'top' && !topHtml));
   /* something waiting is never hidden, even if Recents is switched off */
   if (waiting.length && !keys.includes('recent')) keys.unshift('recent');
   const top = nav.scrollTop;

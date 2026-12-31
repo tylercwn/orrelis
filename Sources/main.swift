@@ -448,7 +448,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
     var signIn: Process?
     var terminals: [String: Terminal] = [:]
     var elsewhere: [String: [String: Any]] = [:] // chats other windows are running, and how each is set up
-    var lastRemote: [String: Any] = [:], toldWindows = "", pins: [String]?, phonePins: String?
+    var lastRemote: [String: Any] = [:], toldWindows = "", pins: [String]?, phonePins: String?, topPins: [String]?
     var chats: [String: Chat] = [:]
     var ready = false, scanning = false
     var scanAgain = false
@@ -605,6 +605,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         let profiles = shown(setups())
         var saved = readJSON(stateFile) as? [String: Any] ?? [:]
         saved["pinned"] = sharedPins()
+        saved["topPins"] = sharedTopPins()
         let phone = readJSON("phone-pins.json") as? [String: Any] ?? [:]
         notePhonePins(phone)
         saved["phonePins"] = phone
@@ -875,6 +876,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         case "stalled": publishStalled(m["list"] as? [[String: Any]] ?? [])
         case "remote": if let data = m["data"] as? [String: Any] { publishRemote(data) }
         case "newwindow": newWindow()
+        case "wake": wake(m["sid"] as? String ?? "")
         case "copy":            #if SELFTEST
             call("window.COPIED=\(js(m["text"] as? String ?? ""))")
             NSPasteboard.general.clearContents()
@@ -1163,6 +1165,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, NSSpl
         guard let key = m["key"] as? String, let text = m["value"] as? String, text.utf8.count < 2_000_000,
               let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) else { return }
         if key == "pinned", let list = value as? [String] { sharePins(list) }
+        if key == "topPins", let list = value as? [String] { shareTopPins(list) }
         if key == "phonePins", let now = value as? [String: Any] { sharePhonePins(now) }
         var state = readJSON(stateFile) as? [String: Any] ?? [:]
         state[key] = value

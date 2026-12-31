@@ -155,9 +155,10 @@ const App = (() => {
     if (text.startsWith('!')) { const command = text.slice(1).trim(); if (!command) return; accepted(); const n = 's' + (++made); const el = ChatView.put(t, 'shellcmd', 'You ran', `<code class="run">! ${esc(command)}</code>`); el.dataset.shell = n; t.ranHere = [...(t.ranHere || []), { n, command, output: null }].slice(-4); marks(); t.newest.jump(); return host({ op: 'shell', tab: t.id, n, folder: t.cwd, command, sid: t.sid, title: t.title }); }
     if (inWindow(t)) return pass(t, text, accepted, pictures);
     if (!t.proc && !t.sure && elsewhere(t.sid)) {
-      if ([...tabs.values()].some(x => x !== t && x.sid === t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.', [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)]]);
+      if ([...tabs.values()].some(x => x !== t && x.sid === t.sid)) return ask('This chat is open somewhere else', 'Two places writing to one chat can tangle its history. Closing the other one keeps anything you had typed there.',
+        [['Close other chat', () => closeOther(t, text, accepted, pictures, visible)], ['Show other chat', () => showOther(t)], ['Send anyway', () => sendAnyway(t, text, accepted, pictures, visible)]]);
       return ask('This chat is running in iTerm or another app', 'Two places writing to one chat can tangle its history. Stop it there and send again, or carry on here in a copy. The original stays as it is.',
-        [['Carry on in a copy', async () => { if (await copyOf(t, `${t.title} (copy)`, { draft: text })) accepted(); }]]);
+        [['Carry on in a copy', async () => { if (await copyOf(t, `${t.title} (copy)`, { draft: text })) accepted(); }], ['Send anyway', () => sendAnyway(t, text, accepted, pictures, visible)]]);
     }
     if (!t.saved && !t.name) t.name = (text.replace(/(^|\n\n)\[Attached files\]\n[\s\S]*$/, '') || tail(text)).replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!t.saved && t.title === 'New chat') { t.title = t.name; t.el.querySelector('.ctitle').textContent = t.title; }
@@ -243,7 +244,7 @@ const App = (() => {
         const c = ChatView.chipOf(t);
         chats[t.sid] = { profile: t.profile, model: t.model || '', effort: t.effort || '', setup: c.label, modelName: c.model, short: c.short, busy: !!t.busy, working: working(t.sid), mirror: !!t.mirror, proc: !!t.proc, mode: t.mode || '', ultracode: !!t.ultracode, compact: t.compact || 0, was: t.was || [], sees: ChatView.canSee(t), agents: Agents.summary(t), waits: t.waits || [], ran: t.ranHere || [] };
       }
-      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: phonePinned().map(id => id.slice(1)), pinSync: PHONEPINS.sync, pinOrder: SIDE.pinOrder, names: SIDE.names };
+      const data = { setups, providers, efforts: ChatView.EFFORTS, modes: ChatView.MODES, commands: ChatView.commands(), chats, dots: store.get('dots', {}), pinned: phonePinned().map(id => id.slice(1)), pinSync: PHONEPINS.sync, pinOrder: SIDE.pinOrder, names: SIDE.names, top: TOPS.map(id => id.slice(1)), topSync: TOPSYNC.sync };
       const text = JSON.stringify(data);
       if (text === remoteSent) return;
       remoteSent = text;
@@ -316,6 +317,14 @@ const App = (() => {
     toITerm({ sid: c.sid, cwd: c.cwd, title: c.t, profile }, mine, o.sure);
   }
   /* close the other place this chat is open, carrying anything typed there to the top of this box */
+  /* you have decided it is fine: this chat stops asking, until it is closed */
+  function sendAnyway(t, text, accepted, pictures, visible) { t.sure = true; submit(t, text, accepted, pictures, visible); }
+  /* the copy in this window comes to the front; the window running it elsewhere is raised. A copy in iTerm cannot be shown from here */
+  function showOther(t) {
+    const twin = [...tabs.values()].find(x => x !== t && x.sid === t.sid);
+    if (twin) return show(twin.id);
+    host({ op: 'wake', sid: t.sid });
+  }
   function closeOther(t, text, accepted, pictures, visible) {
     const other = [...tabs.values()].find(x => x !== t && x.sid === t.sid);
     if (!other) return toast('This chat is running in iTerm or another window. Stop it there, then send here.');
@@ -660,7 +669,9 @@ const App = (() => {
       interrupt(t); return 'ok';
     },
     remoteNow(sid) { const t = remoteTab(sid); if (!t) return 'closed'; if (t.mirror) return 'mirror'; sendNow(t); return 'ok'; }, /* nothing waiting any more: Claude already has it */
-    remotePin(sid, on) { const c = chatFor(sid); if (!c) return 'closed'; if (PHONEPINS.sync) { if (isPinned(c.id) !== on) pinToggle(c.id); }
+    remotePin(sid, on, top) { const c = chatFor(sid); if (!c) return 'closed';
+      if (top) { if (isTopped(c.id) !== on) { if (on && TOPS.length >= topMax()) return 'full'; topToggle(c.id); } }
+      else if (PHONEPINS.sync) { if (isPinned(c.id) !== on) pinToggle(c.id); }
       else { PHONEPINS.list = phonePinned().filter(id => id !== c.id); if (on) PHONEPINS.list.push(c.id); store.set('phonePins', PHONEPINS); }
       publishRemote(); return 'ok'; },
     remoteForkable(sid) { const c = chatFor(sid); return !c ? { code: 'closed' } : c.x ? { code: 'moved' } : { code: 'ok', folder: c.cwd }; },
@@ -674,6 +685,9 @@ const App = (() => {
     forked(sid, ok) { forks.get(sid)?.(ok); forks.delete(sid); },
     /* pins are shared by every window and the phone */
     pins(list) { STATE.pinned = list; PINS.splice(0, PINS.length, ...list); drawNav(); repaint(); publishRemote(); },
+    topPins(list) { STATE.topPins = list; TOPS.splice(0, TOPS.length, ...list); drawNav(); publishRemote(); }, /* another window moved one */
+    topSync(now) { Object.assign(TOPSYNC, now); publishRemote(); Settings.paint(); },
+    woke(found) { toast(found ? 'Brought that window to the front.' : 'That copy is in iTerm or another app, so it cannot be brought forward from here. Stop it there, then send again.'); },
     phonePins(now) { Object.assign(PHONEPINS, now); STATE.phonePins = now; publishRemote(); Settings.paint(); },
     sendNow,
     /* can this chat take a message from the phone, and which folder do its files belong in? */

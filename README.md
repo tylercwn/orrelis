@@ -38,6 +38,7 @@ A **setup** is one way of starting Claude Code. Your Claude plan is there from t
 - **FCC** is offered under **Settings > Setups > Add setup** when it is installed. Its server has to be running.
 - **A provider you don't have yet:** the same window can open a chat that walks you through adding one to CCR.
 - **Set a usual setup** for everything, or a different one for each project.
+- **Pin chats to the top of the sidebar:** a small grid above Recents on the Mac and the phone, separate from Pin chat. Settings choose how many, whether to show it, and whether the phone matches.
 - **See how full a chat is:** a Context bar beside the plan limits fills up towards the point where Claude Code compacts the chat.
 - **See what it costs:** plan limits for Claude, and spending and per-model prices for router setups.
 

@@ -474,10 +474,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "side"})
             return self.send(200, {"id": put("inbox", {"side": body["id"], "sid": sid, "text": text, "halt": halt, "at": time.time()})})
         if self.path == "/api/pin":
+            if isinstance(body.get("topsync"), bool):  # whether this phone shows the same chats pinned to the top
+                return self.send(200, {"id": put("inbox", {"topsync": body["topsync"], "at": time.time()})})
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             if not sid or not isinstance(body.get("on"), bool):
                 return self.send(400, {"error": "pin"})
-            return self.send(200, {"id": put("inbox", {"pin": True, "sid": sid, "on": body["on"], "at": time.time()})})
+            return self.send(200, {"id": put("inbox", {"pin": True, "sid": sid, "on": body["on"],
+                                                       **({"top": True} if body.get("top") is True else {}), "at": time.time()})})
         if self.path == "/api/fork":
             sid = re.sub(r"[^0-9a-fA-F-]", "", str(body.get("sid", "")))
             text = str(body.get("text", ""))[:8000]

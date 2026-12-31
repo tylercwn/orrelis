@@ -383,7 +383,8 @@ extension Controller {
                        "busy": "Claude is still working in that chat. Try again when it stops.",
                        "elsewhere": "This chat is also open in another window or in iTerm on the Mac. Close it there, then send again.",
                        "failed": "Claude could not start the fork. Try it on the Mac to see why.",
-                       "bad": "The Mac does not offer that choice for this chat."]
+                       "bad": "The Mac does not offer that choice for this chat.",
+                       "full": "Pinned to top is full. Unpin one first, or raise the number in Settings on the Mac."]
             if let what = ["open": "remoteOpen", "stop": "remoteStop", "now": "remoteNow"].first(where: { m[$0.key] as? Bool == true })?.value {
                 web.callAsyncJavaScript("return App.\(what)(sid, agent)", arguments: ["sid": sid, "agent": m["agent"] as? String ?? ""], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
@@ -391,8 +392,13 @@ extension Controller {
                 }
                 continue
             }
+            if let on = m["topsync"] as? Bool { // whether the phone shows the same chats pinned to the top
+                call("App.topSync(\(js(["sync": on])))")
+                answer(true, "")
+                continue
+            }
             if m["pin"] as? Bool == true {
-                web.callAsyncJavaScript("return App.remotePin(sid, on)", arguments: ["sid": sid, "on": m["on"] as? Bool == true], in: nil, in: .page) { result in
+                web.callAsyncJavaScript("return App.remotePin(sid, on, top)", arguments: ["sid": sid, "on": m["on"] as? Bool == true, "top": m["top"] as? Bool == true], in: nil, in: .page) { result in
                     let code = (try? result.get()) as? String ?? "closed"
                     answer(code == "ok", why[code] ?? "")
                 }

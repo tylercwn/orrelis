@@ -50,6 +50,11 @@
   .more { flex:none; width:44px; height:48px; display:grid; place-items:center; border:0; border-radius:12px; background:none; color:var(--soft); } .more:active, .more[aria-expanded=true] { background:var(--card); color:var(--ink); }
   #menu { position:fixed; z-index:10; min-width:176px; padding:6px; border:1px solid var(--line); border-radius:14px; background:#1d1d28; box-shadow:0 14px 40px rgba(0,0,0,.6); } #menu[hidden] { display:none; }
   #menu button { display:flex; align-items:center; gap:11px; width:100%; min-height:46px; padding:0 12px; border:0; border-radius:10px; background:none; text-align:left; font-size:15.5px; } #menu button:active { background:var(--line); } #menu svg { flex:none; color:var(--soft); }
+  .topgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:0 4px 6px; }
+  .topcard { display:flex; flex-direction:column; gap:3px; min-height:64px; padding:9px 10px; border:1px solid var(--line); border-radius:12px; background:var(--card); text-align:left; color:var(--ink); overflow:hidden; }
+  .topcard:active { background:#1e1e28; } .topcard.on { border-color:var(--accent); }
+  .topcard b { font-size:14px; font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .topcard span { color:var(--soft); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .all { width:100%; min-height:46px; margin:2px 0 8px; border:1px solid var(--warn); border-radius:12px; background:none; color:var(--warn); font-weight:600; }
   .full.plan { font:14.5px/1.5 -apple-system,system-ui,sans-serif; } .qs { max-height:44vh; overflow-y:auto; margin:6px 0; } .qs fieldset { border:0; margin:0 0 8px; padding:0; min-width:0; } .qs legend { padding:0 0 6px; font-weight:600; }
   .qopt { display:flex; gap:11px; align-items:flex-start; min-height:44px; padding:10px 12px; margin:0 0 6px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.25); } .qopt input { flex:none; width:20px; height:20px; margin:1px 0 0; accent-color:var(--accent); } .qopt small { display:block; margin-top:2px; color:var(--soft); font-size:13px; }
@@ -272,7 +277,7 @@
 <script>
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {}, dots: {}, pinned: [] };
+const EMPTY_STATE = { setups: [], providers: [], efforts: [], modes: [], commands: [], chats: {}, dots: {}, pinned: [], top: [], topSync: true };
 let data = { projects: [], approvals: [], stalled: [], setups: [], state: EMPTY_STATE };
 let view = { name: 'home' }, pollT = null, msgT = null, lastMsgs = '', toastT = null, sheetKind = '';
 
@@ -337,7 +342,7 @@ function menu(button) {
   const m = $('#menu'); document.querySelectorAll('.more[aria-expanded=true]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   if (!button || menuFor === button.dataset.more) { m.hidden = true; menuFor = ''; return; }
   menuFor = button.dataset.more; button.setAttribute('aria-expanded', 'true');
-  m.innerHTML = `<button role="menuitem" data-do="pin">${PIN}${pinned(menuFor) ? 'Unpin chat' : 'Pin chat'}</button><button role="menuitem" data-do="fork">${FORK}Fork</button>`; m.hidden = false;
+  m.innerHTML = `<button role="menuitem" data-do="pin">${PIN}${pinned(menuFor) ? 'Unpin chat' : 'Pin chat'}</button><button role="menuitem" data-do="top">${TOP}${topPinned(menuFor) ? 'Remove from top' : 'Pin to top'}</button><button role="menuitem" data-do="fork">${FORK}Fork</button>`; m.hidden = false;
   const r = button.getBoundingClientRect(); m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; m.style.top = Math.max(8, r.bottom + m.offsetHeight + 8 > innerHeight ? r.top - m.offsetHeight : r.bottom) + 'px';
   m.querySelector('button').focus({ preventScroll: true });
 }
@@ -347,8 +352,22 @@ async function pin(sid) {
   if (r.ok) { data.state.pinned = data.state.pinned.filter(x => x !== sid); if (on) data.state.pinned.push(sid); toast(!on ? 'Unpinned.' : data.state.pinSync === false ? 'Pinned on this phone.' : 'Pinned, here and on your Mac.'); } else toast(r.why || 'The Mac could not pin that.');
   delete wants[sid]; if ($('#drawer').classList.contains('on')) paintDrawer();
 }
+const TOP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 6.2 6.6.4-5.1 4.2 1.7 6.4-5.6-3.7-5.6 3.7 1.7-6.4L3 9.6l6.6-.4z"/></svg>';
+let wantsTop = {};
+/* the phone's own list when it is not set to match the Mac */
+const tops = () => (data.state.topSync === false ? (likes.top || []) : (data.state.top || [])).map(theChat).filter(Boolean).slice(0, likes.topN || 10);
+const topPinned = sid => wantsTop[sid] ?? tops().some(c => c.sid === sid);
+async function pinTop(sid) {
+  const on = !topPinned(sid);
+  if (data.state.topSync === false) { likes.top = (likes.top || []).filter(x => x !== sid); if (on) likes.top.push(sid); keepMine(); paintDrawer(); return toast(on ? 'Pinned to the top on this phone.' : 'Removed from the top.'); }
+  wantsTop[sid] = on; paintDrawer();
+  let r; try { r = await result((await api('/api/pin', { sid, on, top: true })).id); } catch (e) { r = { ok: false, why: 'No connection to your Mac.' }; }
+  if (r.ok) { data.state.top = data.state.top.filter(x => x !== sid); if (on) data.state.top.push(sid); toast(on ? 'Pinned to the top.' : 'Removed from the top.'); } else toast(r.why || 'The Mac could not pin that to the top.');
+  delete wantsTop[sid]; if ($('#drawer').classList.contains('on')) paintDrawer();
+}
+
 /* how this phone likes things. Kept on the phone, so another phone can be set up differently */
-const likes = { off: [], closed: [], order: [], recent: 5, size: 1, enter: 'line', start: 'home', swipe: true };
+const likes = { off: [], closed: [], order: [], recent: 5, size: 1, enter: 'line', start: 'home', swipe: true, topN: 10, top: [] };
 try { Object.assign(likes, JSON.parse(localStorage.getItem('mine') || '{}')); } catch (e) { /* the usual settings */ }
 const keepMine = () => { try { localStorage.setItem('mine', JSON.stringify(likes)); } catch (e) { /* kept until the page closes */ } applyMine(); };
 function applyMine() {
@@ -357,7 +376,7 @@ function applyMine() {
   $('#tabs').hidden = ![...document.querySelectorAll('.tab')].some(t => !t.hidden);
   $('#drawer .tools').hidden = likes.off.includes('find'); if (likes.off.includes('find')) $('#find').value = '';
 }
-const LISTS = [['find', 'Search'], ['recent', 'Recent'], ['pinned', 'Pinned'], ['all', 'All chats']], TABS = [['home', 'Home'], ['appr', 'Approvals'], ['new', 'New chat'], ['record', 'Approval record']];
+const LISTS = [['find', 'Search'], ['top', 'Pinned to top'], ['recent', 'Recent'], ['pinned', 'Pinned'], ['all', 'All chats']], TABS = [['home', 'Home'], ['appr', 'Approvals'], ['new', 'New chat'], ['record', 'Approval record']];
 const CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
 const folderName = f => (data.state.names || {})[f] || f.replace(/\/+$/, '').split('/').pop() || f;
 function pinGroups(pins) {
@@ -381,7 +400,9 @@ function paintDrawer() {
   }).join('');
   if (q) { $('#dlist').innerHTML = groups || '<p class="empty">No chats found.</p>'; return; }
   const recent = data.projects.flatMap(p => p.chats).sort((a, b) => a.d - b.d).slice(0, likes.recent);
+  const topList = shows('top') ? tops() : [];
   $('#dlist').innerHTML = (asks ? '<h2>Needs you</h2>' + asks : '')
+    + (topList.length ? '<h2>Pinned to top</h2><div class="topgrid">' + topList.map(c => `<button class="topcard${view.sid === c.sid ? ' on' : ''}" data-sid="${esc(c.sid)}" title="${esc(c.t)} · ${esc(c.f)}"><b>${esc(c.t)}</b><span>${esc(c.f.replace(/\/+$/, '').split('/').pop() || c.f)}</span></button>`).join('') + '</div>' : '')
     + (shows('recent') && recent.length ? fold('h2', 'recent', 'Recent', recent.map(row).join('')) : '')
     + (above.length ? fold('h2', 'pinned', 'Pinned', pinGroups(above).map(([f, list]) => `<section class="pgroup" data-folder="${esc(f)}">${fold('h3', 'pin:' + f, folderName(f), list.map(row).join(''))}</section>`).join('')) : '')
     + (shows('all') && groups ? fold('h2', 'all', 'All chats', groups) : '')
@@ -417,7 +438,7 @@ function settings(which = page) {
     + (page === 'general'
       ? seg('size', 'Text in chats', [['0.9', 'Small'], ['1', 'Normal'], ['1.15', 'Large']]) + seg('enter', 'Return key', [['line', 'New line'], ['send', 'Send']]) + seg('start', 'Open on', [['home', 'Home'], ['appr', 'Approvals']])
         + flip('data-swipe', 'Swipe to open the menu', likes.swipe) + '<button class="set" data-reload><span>Reload Orrelis</span></button>'
-      : '<h4>Lists</h4>' + rows(LISTS) + seg('recent', 'Recent shows', [['3', '3'], ['5', '5'], ['10', '10']]) + '<h4>Buttons at the top</h4>' + rows(TABS)
+      : '<h4>Lists</h4>' + rows(LISTS) + seg('recent', 'Recent shows', [['3', '3'], ['5', '5'], ['10', '10']]) + seg('topN', 'Pinned to top holds', [['4', '4'], ['6', '6'], ['8', '8'], ['10', '10']]) + flip('data-topsync', 'Match Pinned to top with my Mac', data.state.topSync !== false) + '<h4>Buttons at the top</h4>' + rows(TABS)
         + '<button class="set" data-usual><span>Put the menu back to how it was</span></button>'
         + `<p class="note">Anything that needs you always shows. Hold a pinned folder in the menu to move it. ${data.state.pinSync === false ? 'This phone keeps its own pinned chats' : 'Pinned chats match your Mac'}: change that on the Mac, in Settings, Pinned chats.</p>`);
   if (first) sheet(true);
@@ -426,9 +447,10 @@ $('#sheetBody').addEventListener('click', e => {
   if (sheetKind !== 'settings') return; const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.page) return settings(d.page);
   if (d.reload !== undefined) return location.reload();
-  if (d.set) likes[d.set] = ['size', 'recent'].includes(d.set) ? +d.v : d.v;
+  if (d.set) likes[d.set] = ['size', 'recent', 'topN'].includes(d.set) ? +d.v : d.v;
   else if (d.show) likes.off = likes.off.includes(d.show) ? likes.off.filter(k => k !== d.show) : [...likes.off, d.show];
   else if (d.swipe !== undefined) likes.swipe = !likes.swipe;
+  else if (d.topsync !== undefined) { const on = data.state.topSync === false; data.state.topSync = on; api('/api/pin', { topsync: on }).catch(() => toast('No connection to your Mac.')); }
   else if (d.usual !== undefined) { Object.assign(likes, { off: [], closed: [], order: [], recent: 5 }); toast('The menu is back to how it was.'); }
   keepMine(); const at = [...$('#sheetBody').querySelectorAll('button')].indexOf(b); settings(); $('#sheetBody').querySelectorAll('button')[at]?.focus({ preventScroll: true });
 });
@@ -439,7 +461,7 @@ async function refresh() {
   try {
     const [chats, approvals, stalled, setups, state] = await Promise.all([api('/api/chats'), api('/api/approvals'), api('/api/stalled'), api('/api/setups'), api('/api/state').catch(() => ({}))]);
     data = { projects: chats.projects || [], approvals: approvals.list || [], stalled: stalled.list || [], setups: setups.setups || [],
-      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {}, dots: state.dots || {}, pinned: state.pinned || [], pinSync: state.pinSync !== false, pinOrder: state.pinOrder || [], names: state.names || {} } };
+      state: { setups: state.setups || [], providers: state.providers || [], efforts: state.efforts || [], modes: state.modes || [], commands: state.commands || [], chats: state.chats || {}, dots: state.dots || {}, pinned: state.pinned || [], pinSync: state.pinSync !== false, pinOrder: state.pinOrder || [], names: state.names || {}, top: state.top || [], topSync: state.topSync !== false } };
     for (const k of ['new', 'work', 'chrome', 'play', 'arun', 'adone', 'afail', 'astop']) { const v = data.state.dots[k]; if (/^#[0-9a-f]{6}$/i.test(v)) document.documentElement.style.setProperty('--d-' + k, v); else document.documentElement.style.removeProperty('--d-' + k); } /* the colours you chose on the Mac */
     $('#live').classList.remove('off');
   } catch (e) { $('#live').classList.add('off'); return; }
@@ -963,7 +985,7 @@ $('#dlist').addEventListener('keydown', e => { const g = e.target.closest('.pgro
 $('#cog').addEventListener('click', () => settings('general'));
 $('#sayBox').addEventListener('keydown', e => { if (e.key === 'Enter' && likes.enter === 'send' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 addEventListener('click', e => { if (menuFor && !e.target.closest('.more,#menu')) { e.stopPropagation(); e.preventDefault(); menu(); } }, true); /* a tap elsewhere only closes the menu */
-$('#menu').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) return; const sid = menuFor; menu(); if (b.dataset.do === 'pin') pin(sid); else compose(theChat(sid)); });
+$('#menu').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (!b) return; const sid = menuFor; menu(); if (b.dataset.do === 'pin') pin(sid); else if (b.dataset.do === 'top') pinTop(sid); else compose(theChat(sid)); });
 $('#dlist').addEventListener('click', e => {
   const dots3 = e.target.closest('[data-more]'); if (dots3) return menu(dots3);
   const f = e.target.closest('[data-fold]'); if (f) { const k = f.dataset.fold; likes.closed = likes.closed.includes(k) ? likes.closed.filter(x => x !== k) : [...likes.closed, k]; keepMine(); paintDrawer(); return [...document.querySelectorAll('[data-fold]')].find(x => x.dataset.fold === k)?.focus({ preventScroll: true }); }

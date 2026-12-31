@@ -84,6 +84,10 @@ class PhoneServer(unittest.TestCase):
         for path in ("/api/pin", "/api/fork", "/api/now"):
             self.assertEqual(self.post(path, json.dumps({"sid": SID, "on": True, "text": "x"}), "wrong")[0], 401)
         self.assertIs(left(self.post("/api/pin", json.dumps({"sid": SID, "on": False})))["on"], False)
+        top = left(self.post("/api/pin", json.dumps({"sid": SID, "on": True, "top": True})))
+        self.assertEqual((top["on"], top.get("top")), (True, True))
+        self.assertNotIn("top", left(self.post("/api/pin", json.dumps({"sid": SID, "on": True, "top": "yes"}))))
+        self.assertIs(left(self.post("/api/pin", json.dumps({"topsync": False})))["topsync"], False)
         fork = left(self.post("/api/fork", json.dumps({"sid": SID, "name": "A\nB\x1b" + "c" * 200, "text": "go", "files": ["../x"]})))
         self.assertEqual((fork["name"], fork["files"]), ("AB" + "c" * 78, []))
         self.assertIs(left(self.post("/api/now", json.dumps({"sid": SID})))["now"], True)
