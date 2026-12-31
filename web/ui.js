@@ -15,7 +15,7 @@ const routerSetup = p => ROUTER.setups.find(s=>s.name===routerName(p));
 const kindOf = p => p?.family==='claude' ? 'claude' : p?.server ? 'local' : routerName(p) ? 'router' : 'other';
 const localApp = p => ROUTER.local.find(s=>s.id===p?.server);
 const storeOf = p => p?.store ?? (p?.sharesChats===false ? p.id : ''); /* '' means it uses the shared chat folder */
-const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true,browser:'',links:'app',openChats:false,styleNote:'once',styleText:''}, store.get('prefs',{}));
+const prefs = () => Object.assign({send:'enter',btwSave:true,usage:true,cost:true,balance:false,termSize:13,autoUpdate:true,browser:'',links:'app',openChats:false,onFail:'ask',styleNote:'once',styleText:''}, store.get('prefs',{}));
 const family = m => m.startsWith('claude') ? 'claude' : store.get('localModels',[]).includes(m) ? 'local' : 'router';
 const nice = m => { if(!m) return 'Unknown'; let s = m.split('/').pop().replace(/-\d{8}$/,'').replace(/^claude-/,'');
   if(m.startsWith('claude')) return s.replace(/-(\d+)-(\d+)$/,' $1.$2').replace(/-(\d+)$/,' $1').replace(/^./,c=>c.toUpperCase());

@@ -30,6 +30,12 @@ const Settings = (() => {
     $('#mMode').innerHTML = options(ChatView.MODES.map(([v, n, help]) => [v, `${n}: ${help}`]), store.get('mode', 'auto'));
     $('#mSend').value = prefs().send;
     $('#mNote').value = prefs().styleNote; $('#mNoteText').value = prefs().styleText; $('#mNoteRow').hidden = prefs().styleNote !== 'once';
+    const rep = store.get('replacement', {});
+    $('#mOnFail').value = prefs().onFail || 'ask';
+    $('#mRepSetup').innerHTML = `<option value="">Most used, automatically</option>` + profileOptions(rep.profile || '');
+    const known = PROFILES.some(p => p.id === rep.profile), rooms = known ? ChatView.choices({ profile: rep.profile }) : [];
+    $('#mRepModel').innerHTML = known ? `<option value="">That setup’s own model</option>` + rooms.map(([head, list]) => { const rows = options(list.map(([v, n, detail]) => [v, n]), rep.model || ''); return head ? `<optgroup label="${esc(head)}">${rows}</optgroup>` : rows; }).join('') : `<option value="">Pick a setup first</option>`;
+    $('#mRepModel').disabled = !known;
     $('#mUsual').textContent = editing === chosen('') ? 'New chats start with this setup.' : '';
     $('#mMakeUsual').hidden = editing === chosen('');
   }
@@ -114,6 +120,9 @@ const Settings = (() => {
     else if (el.id === 'mUltra') setDefault({ ultracode: el.checked });
     else if (el.id === 'mMode') store.set('mode', el.value);
     else if (el.id === 'mSend') setPref('send', el.value);
+    else if (el.id === 'mOnFail') setPref('onFail', el.value);
+    else if (el.id === 'mRepSetup') { store.set('replacement', { profile: el.value, model: '' }); paintModel(); }
+    else if (el.id === 'mRepModel') { const r = store.get('replacement', {}); store.set('replacement', { profile: r.profile || '', model: el.value }); }
     else if (el.id === 'mNote') { setPref('styleNote', el.value); $('#mNoteRow').hidden = el.value !== 'once'; App.renew(); }
     else if (el.id === 'mNoteText') { setPref('styleText', el.value.trim()); App.renew(); }
     else if (el.id === 'sBrowser') { setPref('browser', el.value); Links.ask(); }

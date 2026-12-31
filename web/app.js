@@ -278,6 +278,26 @@ const App = (() => {
     ChatView.note(t, `Your next message uses ${profileName(profile)}.${moved ? ' It keeps its own history, so this chat carries on there as a copy. The original stays as it is.' : ''}`);
     ChatView.paint(t); usage(t); publishRemote();
   }
+  /* ----- when a provider stops working ----- */
+  const REPLACEMENT = () => store.get('replacement', {});
+  const usedBy = p => { const s = storeOf(p); return ALL.filter(c => (c.only || '') === s).length; };
+  /* the setup you chose, or with none chosen the one most of your chats use */
+  function replacement(t) {
+    const r = REPLACEMENT(), picked = PROFILES.find(p => p.id === r.profile && p.id !== t?.profile && !p.hidden);
+    const setup = picked || PROFILES.filter(p => !p.hidden && p.id !== t?.profile).sort((a, b) => usedBy(b) - usedBy(a))[0];
+    if (!setup) return null;
+    const model = setup === picked ? r.model || '' : '';
+    return { profile: setup.id, model, name: setup.name + (model ? ` · ${nice(model.split('/').pop())}` : '') };
+  }
+  const providerProblem = why => /connect|refused|fetch failed|not answering|stopped answering|no models|asks for a key|not found|does not have|not logged in|authentication|OAuth|401|403|404|408|429|5\d\d|overloaded|rate limit|api error|invalid|model/i.test(String(why));
+  function providerDown(t, why) {
+    if (!t || t.kind !== 'chat' || t.side || t.mirror || !providerProblem(why)) return;
+    const rep = replacement(t), from = profileName(t.profile);
+    const use = () => { if (!rep) return; setSetup(t, rep.profile); if (rep.model) tune(t, { model: rep.model }); ChatView.note(t, `${from} could not answer, so this chat now uses ${rep.name}. Change it back from the button above the message box.`); };
+    if (prefs().onFail === 'auto') { if (rep) use(); return; }
+    ask(`${from} is not working`, `Claude could not answer with ${from}: ${String(why).replace(/\\s+/g, ' ').slice(0, 140)}. Which provider and model should this chat use now?`,
+      [...(rep ? [[`Use ${rep.name}`, use]] : []), ['Choose another', () => t.el.querySelector('[data-menu=model]').click()]]);
+  }
   function setMode(t, mode) { t.mode = mode; if (!t.proc) return; if (mode) host({ op: 'tune', tab: t.id, mode }); else { halt(t); ChatView.note(t, 'Your next message uses your usual permissions.'); } }
   /* model, effort and ultracode change straight away in a running chat; going back to "usual" needs a restart */
   function tune(t, patch) {
@@ -689,7 +709,7 @@ const App = (() => {
     topSync(now) { Object.assign(TOPSYNC, now); publishRemote(); Settings.paint(); },
     woke(found) { toast(found ? 'Brought that window to the front.' : 'That copy is in iTerm or another app, so it cannot be brought forward from here. Stop it there, then send again.'); },
     phonePins(now) { Object.assign(PHONEPINS, now); STATE.phonePins = now; publishRemote(); Settings.paint(); },
-    sendNow,
+    sendNow, providerDown,
     /* can this chat take a message from the phone, and which folder do its files belong in? */
     remoteReady(sid, text) {
       const code = this.remoteOpen(sid), t = remoteTab(sid); if (code !== 'ok' || !t) return { code: code === 'ok' ? 'closed' : code };
@@ -819,7 +839,7 @@ const App = (() => {
     failed(id, message) {
       const aside = asideOf(id); if (aside) { aside.proc = false; return endAside(aside, message); }
       if (side?.id === id) { side.proc = false; ChatView.busy(side, false); ChatView.note(side, message); }
-      const t = tabs.get(id); if (t) { if (t.kind === 'term') { t.done = true; t.term.write(`\r\n${message}\r\n`); } else { t.proc = false; ChatView.busy(t, false); ChatView.note(t, message); } marks(); }
+      const t = tabs.get(id); if (t) { if (t.kind === 'term') { t.done = true; t.term.write(`\r\n${message}\r\n`); } else { t.proc = false; ChatView.busy(t, false); ChatView.note(t, message); providerDown(t, message); } marks(); }
       toast(message);
     },
     said(message) { toast(message); },

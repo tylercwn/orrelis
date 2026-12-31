@@ -327,7 +327,7 @@ const ChatView = (() => {
     else if (m.type === 'result') {
       if (!t.side) host({ op: 'tune', tab: t.id, context: true });
       if (!t.said && typeof m.result === 'string' && m.result) put(t, 'claude', '', md(m.result));
-      else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype));
+      else if (m.is_error && !/interrupt|aborted/i.test(m.subtype + m.result)) { note(t, 'Claude stopped with a problem: ' + short(m.result || m.subtype)); App.providerDown(t, m.result || m.subtype); }
       t.stream?.classList.remove('typing'); clearTimeout(t.drawing); t.drawing = 0; t.stream = null; t.said = false; share(t, '', '', true);
       /* the usual reasons a model on this Mac cannot answer, in plain words */
       if (m.is_error && kindOf(setupOf(t.profile)) === 'local') {
