@@ -9,6 +9,14 @@ const TOPSYNC = Object.assign({ sync: true }, store.get('topSync', {}));
 if (!SIDE.order.includes('top')) { const at = SIDE.order.indexOf('recent'); SIDE.order.splice(at < 0 ? 0 : at, 0, 'top'); }
 const phonePinned = () => PHONEPINS.sync ? PINS : PHONEPINS.list || [];
 function syncPins(on) { PHONEPINS.sync = on; if (!on) PHONEPINS.list ||= [...PINS]; store.set('phonePins', PHONEPINS); }
+/* what a chat's name shows in the sidebar: its start, its end, or both with dots between */
+const firstWords = (s, n) => { const w = String(s).split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(' ') + '…' : s; };
+const tailWords = (s, n) => { const w = String(s).split(/\s+/).filter(Boolean); return w.length > n ? w.slice(-n).join(' ') : s; };
+const titleParts = s => { const style = SIDE.titleStyle || 'both';
+  if (style === 'end') return { head: '', tail: tailWords(s, 3) };
+  if (style === 'start') return { head: s, tail: '' };
+  return { head: firstWords(s, 3), tail: tailWords(s, 3) };
+};
 const BOXES = { spaces: 'Spaces', projects: 'Recent projects', setups: 'Set ups', top: 'Pinned to top', recent: 'Recents', pinned: 'Pinned chats' };
 const DOTS = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="8" cy="13" r="1.4"/></svg>';
 const BROWSER = { chrome: 'the Claude Chrome extension', playwright: 'the Playwright extension' };
@@ -62,7 +70,8 @@ const openSids = () => { try { return new Set(App.tabs().filter(x => x.kind === 
 function navChat(c, label, waiting) {
   const asks = waiting.filter(a => a.sid === c.sid).map(askRow).join('');
   const on = activeSid() === c.sid, opened = on || openSids().has(c.sid);
-  const row = `<div class="navrow"><button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}${webIcon(c)}<span class="grow clip">${esc(label)}</span></button><button class="moreb" data-more="${esc(c.id)}" aria-haspopup="menu" aria-label="Options for ${esc(c.t)}" title="Options">${DOTS}</button></div>`;
+  const parts = titleParts(label);
+  const row = `<div class="navrow"><button class="item${opened ? ' opened' : ''}${on ? ' on' : ''}" data-open="${esc(c.id)}" title="${esc(c.t)}"${on ? ' aria-current="true"' : ''}>${lamp(c)}${webIcon(c)}${parts.head ? `<span class="grow clip">${esc(parts.head)}</span>` : ''}${parts.tail ? `<span class="tail clip">${esc(parts.tail)}</span>` : ''}</button><button class="moreb" data-more="${esc(c.id)}" aria-haspopup="menu" aria-label="Options for ${esc(c.t)}" title="Options">${DOTS}</button></div>`;
   return asks ? `<section class="navgroup" aria-label="${esc(c.t)} is waiting">${row}${asks}</section>` : row; /* the box shows which chat is asking */
 }
 const boxes = (level, list) => `<div class="boxes" data-level="${level}">${list.map(([key, name, html]) => `<div class="gap" data-key="${esc(key)}"><button class="grip" aria-label="Move ${esc(name)} up or down" title="Drag to move the box below">≡</button></div><section class="box" data-key="${esc(key)}">${html}</section>`).join('')}</div>`;
@@ -86,13 +95,16 @@ function drawPinned(waiting) {
 
 /* what you have pinned to the top: two across, and only the ones that are there. A long name shows where it starts on one line and where it ends on the next, so two chats are easy to tell apart */
 const splitTop = s => {
-  const text = String(s).trim(), words = text.split(/\s+/);
-  if (text.length <= 20 || words.length < 3) return { a: text, b: '' };
+  const text = String(s).trim(), words = text.split(/\s+/), style = SIDE.titleStyle || 'both';
+  const tail = () => { let b = '', last = 0;
+    for (const w of [...words].reverse()) { if ((b ? w + ' ' + b : w).length > 14) break; b = b ? w + ' ' + b : w; last++; }
+    return b; };
+  if (style === 'start' || text.length <= 20 || words.length < 3) return { a: text, b: style === 'end' && text.length > 20 ? tail() : '' };
   let a = '', first = 0;
   for (const w of words) { if ((a ? a + ' ' + w : w).length > 10) break; a = a ? a + ' ' + w : w; first++; }
   let b = '', last = 0;
   for (const w of [...words].reverse()) { if (last >= words.length - first) break; if ((b ? w + ' ' + b : w).length > 14) break; b = b ? w + ' ' + b : w; last++; }
-  return b ? { a: a + '…', b } : { a: text, b: '' };
+  return style === 'end' ? { a: tail(), b: '' } : b ? { a: a + '…', b } : { a: text, b: '' };
 };
 /* a narrow sidebar cuts the end line: drop its first words until it fits, so no letters are half shown */
 function fitTops() {

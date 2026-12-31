@@ -43,7 +43,7 @@ const Settings = (() => {
     const p = prefs();
     paintModel(); ChatView.paintSettings(); paintDots();
     $('#sOpen').innerHTML = tick('openChats', 'Always show open chats', 'Every chat you have open stays in Recents, even past the number above. Chats waiting for your answer always show.', p.openChats);
-    $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words;
+    $('#sRecent').value = SIDE.recent; $('#sWords').value = SIDE.words; $('#sTitleStyle').value = SIDE.titleStyle || 'both';
     if (!$('#sTopMax').options.length) $('#sTopMax').innerHTML = Array.from({ length: 10 }, (_, i) => `<option>${i + 1}</option>`).join('');
     $('#sTopMax').value = topMax();
     $('#sTopSync').innerHTML = `<label class="tick"><input type="checkbox" id="topSync" ${TOPSYNC.sync ? 'checked' : ''}><span><b>Sync Pinned to top with my phone</b><span class="soft small">${TOPSYNC.sync ? 'Your phone shows the same chats pinned to the top. Pin or unpin on either one.' : 'Your phone keeps its own pinned-to-top chats. Switch this on and it shows the ones from this Mac.'}</span></span></label>`;
@@ -133,6 +133,7 @@ const Settings = (() => {
     else if (el.id === 'sTerm') setPref('termSize', +el.value);
     else if (el.id === 'sRecent') { SIDE.recent = +el.value; saveSide(); }
     else if (el.id === 'sWords') { SIDE.words = +el.value; saveSide(); }
+    else if (el.id === 'sTitleStyle') { SIDE.titleStyle = el.value; saveSide(); }
     else if (d.box) { SIDE.off = el.checked ? SIDE.off.filter(k => k !== d.box) : [...SIDE.off, d.box]; saveSide(); }
     else if (d.pref) { setPref(d.pref, el.checked); if (d.pref === 'openChats') drawNav(); }
   });
