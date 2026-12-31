@@ -84,11 +84,28 @@ function drawPinned(waiting) {
     return [f, name, `<h3 class="pname" title="${esc(f)}"><button type="button" class="fname clip" data-folder="${esc(f)}">${esc(name)}</button><button class="pencil" data-rename="${esc(f)}" aria-label="Rename ${esc(name)}">✎</button></h3>${groups.get(f).map(c => navChat(c, lastWords(c.t, SIDE.words), waiting)).join('')}`]; }));
 }
 
-/* what you have pinned to the top: two across, and only the ones that are there. Each card is drawn like the phone's: the name over two lines, then its folder */
+/* what you have pinned to the top: two across, and only the ones that are there. A long name shows where it starts on one line and where it ends on the next, so two chats are easy to tell apart */
+const splitTop = s => {
+  const text = String(s).trim(), words = text.split(/\s+/);
+  if (text.length <= 20 || words.length < 3) return { a: text, b: '' };
+  let a = '', first = 0;
+  for (const w of words) { if ((a ? a + ' ' + w : w).length > 10) break; a = a ? a + ' ' + w : w; first++; }
+  let b = '', last = 0;
+  for (const w of [...words].reverse()) { if (last >= words.length - first) break; if ((b ? w + ' ' + b : w).length > 14) break; b = b ? w + ' ' + b : w; last++; }
+  return b ? { a: a + '…', b } : { a: text, b: '' };
+};
+/* a narrow sidebar cuts the end line: drop its first words until it fits, so no letters are half shown */
+function fitTops() {
+  document.querySelectorAll('#nav .topcard .tend').forEach(el => {
+    let words = el.textContent.trim().split(/\s+/);
+    for (let i = 0; i < 6 && el.scrollWidth > el.clientWidth && words.length > 1; i++) { words.shift(); el.textContent = words.join(' '); }
+  });
+}
 function drawTop() {
   const list = TOPS.filter(id => C[id]).slice(0, topMax()).map(id => C[id]);
   if (!list.length) return '';
-  return `<div class="topgrid">${list.map(c => `<div class="topcard${activeSid() === c.sid ? ' on' : ''}" title="${esc(c.t)} · ${esc(c.f)}"><button type="button" class="topen" data-open="${esc(c.id)}">${lamp(c)}<span class="tname"><b class="ttitle">${esc(c.t)}</b><span class="tmeta">${esc(tail(c.f))}</span></span></button><button type="button" class="topmore" data-more="${esc(c.id)}" title="Options" aria-label="Options for ${esc(c.t)}" aria-haspopup="menu">✎</button></div>`).join('')}</div>`;
+  return `<div class="topgrid">${list.map(c => { const n = splitTop(c.t);
+    return `<div class="topcard${activeSid() === c.sid ? ' on' : ''}" title="${esc(c.t)} · ${esc(c.f)}"><button type="button" class="topen" data-open="${esc(c.id)}">${lamp(c)}<span class="tname"><b class="tstart">${esc(n.a)}</b>${n.b ? `<b class="tend">${esc(n.b)}</b>` : ''}<span class="tmeta">${esc(tail(c.f))}</span></span></button><button type="button" class="topmore" data-more="${esc(c.id)}" title="Options" aria-label="Options for ${esc(c.t)}" aria-haspopup="menu">✎</button></div>`; }).join('')}</div>`;
 }
 
 function drawNav() {
@@ -108,7 +125,7 @@ function drawNav() {
   if (waiting.length && !keys.includes('recent')) keys.unshift('recent');
   const top = nav.scrollTop;
   nav.innerHTML = boxes('top', keys.map(k => [k, BOXES[k], `<h2>${BOXES[k]}</h2>${body[k]()}`]));
-  addFolds();
+  addFolds(); fitTops();
   nav.scrollTop = top;
 }
 
