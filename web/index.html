@@ -290,12 +290,12 @@ dialog .ftree label:hover{background:var(--lift)}.ftree label .clip{flex:1}.ftre
 .box .box{border-radius:8px;padding:4px 2px;background:rgba(255,255,255,.035)}.box .gap{height:8px}.box .boxes>.gap:first-child{height:4px}
 .box.lifting{opacity:.4}.box.dropbefore{box-shadow:0 -6px 0 -3px var(--accent)}.box.dropafter{box-shadow:0 6px 0 -3px var(--accent)}
 .box .none2{padding:0 8px 2px}
-.topgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 2px 2px}
-.topcard{position:relative;display:flex;min-height:44px;padding:6px 7px;border:1px solid rgba(255,255,255,.08);border-radius:9px;background:rgba(255,255,255,.04);color:var(--text);font-size:11.5px;line-height:1.3;overflow:hidden}
+.topgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 4px 6px}
+.topcard{position:relative;display:flex;min-height:64px;padding:9px 10px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:rgba(255,255,255,.045);color:var(--text);overflow:hidden}
 .topcard .topen{display:flex;flex:1;min-width:0;gap:5px;align-items:flex-start;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
-.topcard .tname{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.topcard .tstart,.topcard .tend{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.topcard .tend{color:var(--soft)}
+.topcard .tname{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.topcard .ttitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:11.5px;font-weight:600;line-height:1.3}
+.topcard .tmeta{color:var(--soft);font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topcard .topmore{position:absolute;top:2px;right:2px;width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:rgba(40,40,48,.9);color:var(--text);font-size:11px;opacity:0}
 .topcard:hover .topmore,.topmore:focus-visible{opacity:1}.topcard.on{border-color:var(--accent)}.topcard:hover{background:rgba(255,255,255,.09)}
 .box[data-key=pinned] .navrow .item .clip{white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.3}

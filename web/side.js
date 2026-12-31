@@ -84,18 +84,11 @@ function drawPinned(waiting) {
     return [f, name, `<h3 class="pname" title="${esc(f)}"><button type="button" class="fname clip" data-folder="${esc(f)}">${esc(name)}</button><button class="pencil" data-rename="${esc(f)}" aria-label="Rename ${esc(name)}">✎</button></h3>${groups.get(f).map(c => navChat(c, lastWords(c.t, SIDE.words), waiting)).join('')}`]; }));
 }
 
-/* what you have pinned to the top: two across, and only the ones that are there. A narrow card shows where a name starts and where it ends */
-const shortTop = s => {
-  const text = String(s).trim(), words = text.split(/\s+/);
-  if (text.length <= 24) return { a: text, b: '' };
-  const fit = (list, max) => { let out = ''; for (const w of list) { const next = out ? out + ' ' + w : w; if (next.length > max) break; out = next; } return out || list[0].slice(0, max); };
-  return { a: fit(words, 16), b: '…' + fit([...words].reverse(), 14).split(' ').reverse().join(' ') };
-};
+/* what you have pinned to the top: two across, and only the ones that are there. Each card is drawn like the phone's: the name over two lines, then its folder */
 function drawTop() {
   const list = TOPS.filter(id => C[id]).slice(0, topMax()).map(id => C[id]);
   if (!list.length) return '';
-  return `<div class="topgrid">${list.map(c => { const n = shortTop(c.t);
-    return `<div class="topcard${activeSid() === c.sid ? ' on' : ''}" title="${esc(c.t)} · ${esc(c.f)}"><button type="button" class="topen" data-open="${esc(c.id)}">${lamp(c)}<span class="tname"><span class="tstart">${esc(n.a)}</span>${n.b ? `<span class="tend">${esc(n.b)}</span>` : ''}</span></button><button type="button" class="topmore" data-more="${esc(c.id)}" title="Options" aria-label="Options for ${esc(c.t)}" aria-haspopup="menu">✎</button></div>`; }).join('')}</div>`;
+  return `<div class="topgrid">${list.map(c => `<div class="topcard${activeSid() === c.sid ? ' on' : ''}" title="${esc(c.t)} · ${esc(c.f)}"><button type="button" class="topen" data-open="${esc(c.id)}">${lamp(c)}<span class="tname"><b class="ttitle">${esc(c.t)}</b><span class="tmeta">${esc(tail(c.f))}</span></span></button><button type="button" class="topmore" data-more="${esc(c.id)}" title="Options" aria-label="Options for ${esc(c.t)}" aria-haspopup="menu">✎</button></div>`).join('')}</div>`;
 }
 
 function drawNav() {
